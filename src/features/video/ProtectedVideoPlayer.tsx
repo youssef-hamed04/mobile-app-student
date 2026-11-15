@@ -14,6 +14,7 @@ import {
   PLAYER_ROTATION_HOT_SWAP,
   RESUME_IGNORE_TAIL_SECONDS,
   RESUME_PROMPT_MIN_SECONDS,
+  SCREEN_CAPTURE_PROTECTION_ENABLED,
 } from '@/constants';
 import { useProtectedScreen } from '@/hooks/use-content-protection';
 import { useNetwork } from '@/hooks/use-network';
@@ -931,7 +932,7 @@ export function ProtectedVideoPlayer({
   // screenshot can never catch the picture with the watermark stripped off.
   const surface = (
     <SecureContentView
-      enabled
+      enabled={SCREEN_CAPTURE_PROTECTION_ENABLED}
       style={{ width: surfaceWidth, height: surfaceHeight, backgroundColor: '#000' }}
     >
       <View style={{ width: '100%', height: '100%' }}>

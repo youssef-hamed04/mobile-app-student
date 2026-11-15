@@ -25,6 +25,21 @@ export const SEEK_STEP_SECONDS = 10;
  */
 export const PLAYER_ROTATION_HOT_SWAP = true;
 
+/**
+ * Screenshot and screen-recording protection (TEMPORARILY OFF for recording
+ * the App Store preview). Set back to `true` to restore it; nothing else was
+ * removed. While false:
+ *   - Android: FLAG_SECURE is cleared once JavaScript starts (MainActivity
+ *     still sets it for the launch frames) and protected surfaces do not set it;
+ *   - iOS: protected regions render outside the capture-excluded canvas;
+ *   - screenshot / recording events are not listened to, so nothing pauses,
+ *     shields or blocks playback because of them.
+ * Unchanged either way: DRM, tickets and watch limits, device binding,
+ * watermarks, integrity and external-display checks, the iOS app-switcher
+ * privacy overlay.
+ */
+export const SCREEN_CAPTURE_PROTECTION_ENABLED = false;
+
 /** Resume prompt only appears past this offset (avoids nagging at 0:03). */
 export const RESUME_PROMPT_MIN_SECONDS = 20;
 /** …and not within this many seconds of the end. */

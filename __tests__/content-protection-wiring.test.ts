@@ -11,13 +11,25 @@ import * as path from 'path';
  *      the first frame in MainActivity and must stay set for every screen.
  *   3. On iOS the privacy shield covers the app while the screen is recorded
  *      or mirrored; on Android FLAG_SECURE already blanks the window.
+ *
+ * TEMPORARY: screen-capture protection is switched off for recording the App
+ * Store preview (`SCREEN_CAPTURE_PROTECTION_ENABLED = false`). The original
+ * assertions apply whenever the switch is on; the 'temporary switch' block
+ * below pins exactly what the switch turns off while it is off.
  */
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { SCREEN_CAPTURE_PROTECTION_ENABLED } = require('@/constants') as {
+  SCREEN_CAPTURE_PROTECTION_ENABLED: boolean;
+};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const OS: string = require('react-native').Platform.OS;
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 describe('contentProtection.initialize', () => {
-  it('turns the secure flag on once, app-wide, and never off', async () => {
+  it('sets the secure flag once, app-wide (on, unless capture protection is switched off on Android)', async () => {
     const setSecureFlag = jest.fn(async (enabled: boolean) => enabled);
 
     await jest.isolateModulesAsync(async () => {
@@ -42,7 +54,8 @@ describe('contentProtection.initialize', () => {
     });
 
     expect(setSecureFlag).toHaveBeenCalledTimes(1);
-    expect(setSecureFlag).toHaveBeenCalledWith(true);
+    // iOS: the flag only arms the app-switcher overlay, so it stays on.
+    expect(setSecureFlag).toHaveBeenCalledWith(SCREEN_CAPTURE_PROTECTION_ENABLED || OS === 'ios');
   });
 
   it('no app source ever clears the secure flag', () => {
@@ -67,6 +80,72 @@ describe('contentProtection.initialize', () => {
     expect(plugin).toMatch(/window\.setFlags\(\s*WindowManager\.LayoutParams\.FLAG_SECURE/);
     // No debug-only escape hatch around the flag.
     expect(plugin).not.toMatch(/BuildConfig\.DEBUG/);
+  });
+});
+
+describe('temporary capture-protection switch (App Store preview)', () => {
+  it('is OFF right now: flip SCREEN_CAPTURE_PROTECTION_ENABLED and this test back together', () => {
+    expect(SCREEN_CAPTURE_PROTECTION_ENABLED).toBe(false);
+  });
+
+  it('while off, screenshots and recordings neither register a listener nor block playback', async () => {
+    const addScreenCaptureListener = jest.fn(() => ({ remove() {} }));
+    const addScreenRecordingListener = jest.fn(() => ({ remove() {} }));
+    const addExternalDisplayListener = jest.fn(() => ({ remove() {} }));
+    let state: { recording: boolean; available: boolean } | undefined;
+    let canPlay: boolean | undefined;
+
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('@modules/content-protection', () => ({
+        ...jest.requireActual('@modules/content-protection/src/index.web.ts'),
+        capabilities: {
+          isSupported: true,
+          platform: OS,
+          supportsSecureFlag: OS === 'android',
+          supportsCaptureDetection: true,
+          supportsRecordingDetection: true,
+          supportsSecureSurface: true,
+        },
+        setSecureFlag: jest.fn(async (enabled: boolean) => enabled),
+        // The native side reports an active recording (e.g. QuickTime / Control Center).
+        isBeingRecorded: () => true,
+        addScreenCaptureListener,
+        addScreenRecordingListener,
+        addExternalDisplayListener,
+      }));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { contentProtection } = require('@/services/content-protection');
+      await contentProtection.initialize();
+      state = contentProtection.getState();
+      canPlay = contentProtection.canPlayProtectedContent();
+    });
+
+    expect(addScreenCaptureListener).not.toHaveBeenCalled();
+    expect(addScreenRecordingListener).not.toHaveBeenCalled();
+    // Not a capture restriction: external-display protection stays wired.
+    expect(addExternalDisplayListener).toHaveBeenCalledTimes(1);
+    expect(state?.recording).toBe(false);
+    expect(state?.available).toBe(true);
+    expect(canPlay).toBe(true);
+  });
+
+  it('every protected surface follows the switch', () => {
+    const sites: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx$/.test(entry.name)) {
+          const src = fs.readFileSync(full, 'utf8');
+          for (const m of src.matchAll(/<SecureContentView\s+([^>]*)>/g)) {
+            sites.push(`${path.relative(ROOT, full)}: ${(m[1] ?? '').includes('enabled={SCREEN_CAPTURE_PROTECTION_ENABLED}')}`);
+          }
+        }
+      }
+    };
+    walk(path.join(ROOT, 'src'));
+    expect(sites.length).toBe(3);
+    expect(sites.every((s) => s.endsWith('true'))).toBe(true);
   });
 });
 

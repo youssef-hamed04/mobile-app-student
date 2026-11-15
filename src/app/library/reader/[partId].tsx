@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
 import { Spinner } from '@/components/ui/Spinner';
 import { Text } from '@/components/ui/Text';
+import { SCREEN_CAPTURE_PROTECTION_ENABLED } from '@/constants';
 import { useOpenDocument } from '@/features/library/hooks';
 import { buildPdfHtml } from '@/features/library/pdf-html';
 import { identityFromPayload } from '@/features/library/pdf-watermark';
@@ -131,7 +132,7 @@ export default function LibraryReaderScreen() {
     <SafeAreaView className="flex-1 bg-background">
       <AppBar title={ticket.title} onBack={close} />
 
-      <SecureContentView enabled style={{ flex: 1 }}>
+      <SecureContentView enabled={SCREEN_CAPTURE_PROTECTION_ENABLED} style={{ flex: 1 }}>
         <View className="flex-1">
           <WebView
             source={{ html: pdfHtml ?? '', baseUrl: origin }}

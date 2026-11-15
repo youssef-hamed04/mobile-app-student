@@ -11,14 +11,24 @@ import {
   stopDetection,
 } from '@modules/content-protection';
 import type { EventSubscription } from 'expo-modules-core';
+import { Platform } from 'react-native';
 
 import { api } from '@/api/client';
 import { Endpoints } from '@/api/endpoints';
 import { isDev } from '@/config/env';
+import { SCREEN_CAPTURE_PROTECTION_ENABLED } from '@/constants';
 
 import { createLogger } from './logger';
 
 const log = createLogger('protection');
+
+/**
+ * What the native "secure flag" is set to. On Android it IS the capture block
+ * (FLAG_SECURE), so it follows the capture-protection switch. On iOS it only
+ * arms the app-switcher privacy overlay, which is not a capture restriction,
+ * so it stays on there regardless.
+ */
+const SECURE_FLAG_ON = SCREEN_CAPTURE_PROTECTION_ENABLED || Platform.OS === 'ios';
 
 export type ProtectionThreat =
   | 'SCREENSHOT'
@@ -115,21 +125,29 @@ class ContentProtectionController {
     // privacy overlay from launch; before, it waited for the first protected
     // screen's acquire(), so the course lists and profile opened before any
     // lecture showed in the app switcher.
-    await setSecureFlag(true);
+    // (With capture protection switched off this CLEARS FLAG_SECURE on Android.)
+    await setSecureFlag(SECURE_FLAG_ON);
 
     this.subs = [
-      addScreenCaptureListener(() => {
-        this.patch(
-          { captureAttempts: this.state.captureAttempts + 1 },
-          'SCREENSHOT'
-        );
-        void this.report('SCREENSHOT');
-      }),
+      // Screenshot / recording detection is part of capture protection: while
+      // it is switched off nothing listens, so `recording` stays false and no
+      // capture pauses, shields or blocks playback.
+      ...(SCREEN_CAPTURE_PROTECTION_ENABLED
+        ? [
+            addScreenCaptureListener(() => {
+              this.patch(
+                { captureAttempts: this.state.captureAttempts + 1 },
+                'SCREENSHOT'
+              );
+              void this.report('SCREENSHOT');
+            }),
 
-      addScreenRecordingListener(({ recording }) => {
-        this.patch({ recording }, recording ? 'RECORDING_STARTED' : 'RECORDING_STOPPED');
-        void this.report(recording ? 'RECORDING_STARTED' : 'RECORDING_STOPPED');
-      }),
+            addScreenRecordingListener(({ recording }) => {
+              this.patch({ recording }, recording ? 'RECORDING_STARTED' : 'RECORDING_STOPPED');
+              void this.report(recording ? 'RECORDING_STARTED' : 'RECORDING_STOPPED');
+            }),
+          ]
+        : []),
 
       addExternalDisplayListener(({ external }) => {
         this.patch({ externalDisplay: external }, 'EXTERNAL_DISPLAY');
@@ -139,7 +157,7 @@ class ContentProtectionController {
 
     this.patch({
       available: true,
-      recording: isBeingRecorded(),
+      recording: SCREEN_CAPTURE_PROTECTION_ENABLED ? isBeingRecorded() : false,
       externalDisplay: hasExternalDisplay(),
       integrityFailed,
     });
@@ -164,7 +182,7 @@ class ContentProtectionController {
   async acquire(context: typeof this.context = {}) {
     this.context = { ...this.context, ...context };
     this.protectedScreens += 1;
-    if (this.protectedScreens === 1) {
+    if (this.protectedScreens === 1 && SECURE_FLAG_ON) {
       await setSecureFlag(true);
     }
     return () => void this.release();
