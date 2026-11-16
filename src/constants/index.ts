@@ -26,9 +26,9 @@ export const SEEK_STEP_SECONDS = 10;
 export const PLAYER_ROTATION_HOT_SWAP = true;
 
 /**
- * Screenshot and screen-recording protection (TEMPORARILY OFF for recording
- * the App Store preview). Set back to `true` to restore it; nothing else was
- * removed. While false:
+ * Screenshot and screen-recording protection. ON. (It was switched off once,
+ * temporarily, to record the App Store preview, commit 054ed56.) Never ship
+ * `false` to students. When false:
  *   - Android: FLAG_SECURE is cleared once JavaScript starts (MainActivity
  *     still sets it for the launch frames) and protected surfaces do not set it;
  *   - iOS: protected regions render outside the capture-excluded canvas;
@@ -38,7 +38,7 @@ export const PLAYER_ROTATION_HOT_SWAP = true;
  * watermarks, integrity and external-display checks, the iOS app-switcher
  * privacy overlay.
  */
-export const SCREEN_CAPTURE_PROTECTION_ENABLED = false;
+export const SCREEN_CAPTURE_PROTECTION_ENABLED = true;
 
 /** Resume prompt only appears past this offset (avoids nagging at 0:03). */
 export const RESUME_PROMPT_MIN_SECONDS = 20;

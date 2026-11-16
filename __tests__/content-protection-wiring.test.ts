@@ -12,10 +12,10 @@ import * as path from 'path';
  *   3. On iOS the privacy shield covers the app while the screen is recorded
  *      or mirrored; on Android FLAG_SECURE already blanks the window.
  *
- * TEMPORARY: screen-capture protection is switched off for recording the App
- * Store preview (`SCREEN_CAPTURE_PROTECTION_ENABLED = false`). The original
- * assertions apply whenever the switch is on; the 'temporary switch' block
- * below pins exactly what the switch turns off while it is off.
+ * `SCREEN_CAPTURE_PROTECTION_ENABLED` (src/constants) must be ON. It was turned
+ * off once, temporarily, for the App Store preview recording (054ed56); the
+ * 'capture-protection switch' block below fails if it is ever left off, and
+ * pins that every capture protection is wired while it is on.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -29,7 +29,7 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 describe('contentProtection.initialize', () => {
-  it('sets the secure flag once, app-wide (on, unless capture protection is switched off on Android)', async () => {
+  it('turns the secure flag on once, app-wide, and never off', async () => {
     const setSecureFlag = jest.fn(async (enabled: boolean) => enabled);
 
     await jest.isolateModulesAsync(async () => {
@@ -54,8 +54,7 @@ describe('contentProtection.initialize', () => {
     });
 
     expect(setSecureFlag).toHaveBeenCalledTimes(1);
-    // iOS: the flag only arms the app-switcher overlay, so it stays on.
-    expect(setSecureFlag).toHaveBeenCalledWith(SCREEN_CAPTURE_PROTECTION_ENABLED || OS === 'ios');
+    expect(setSecureFlag).toHaveBeenCalledWith(true);
   });
 
   it('no app source ever clears the secure flag', () => {
@@ -83,12 +82,12 @@ describe('contentProtection.initialize', () => {
   });
 });
 
-describe('temporary capture-protection switch (App Store preview)', () => {
-  it('is OFF right now: flip SCREEN_CAPTURE_PROTECTION_ENABLED and this test back together', () => {
-    expect(SCREEN_CAPTURE_PROTECTION_ENABLED).toBe(false);
+describe('capture-protection switch', () => {
+  it('is ON: screenshot and recording protection must never ship switched off', () => {
+    expect(SCREEN_CAPTURE_PROTECTION_ENABLED).toBe(true);
   });
 
-  it('while off, screenshots and recordings neither register a listener nor block playback', async () => {
+  it('screenshots and recordings are listened to, and an active recording blocks playback', async () => {
     const addScreenCaptureListener = jest.fn(() => ({ remove() {} }));
     const addScreenRecordingListener = jest.fn(() => ({ remove() {} }));
     const addExternalDisplayListener = jest.fn(() => ({ remove() {} }));
@@ -120,13 +119,13 @@ describe('temporary capture-protection switch (App Store preview)', () => {
       canPlay = contentProtection.canPlayProtectedContent();
     });
 
-    expect(addScreenCaptureListener).not.toHaveBeenCalled();
-    expect(addScreenRecordingListener).not.toHaveBeenCalled();
-    // Not a capture restriction: external-display protection stays wired.
+    expect(addScreenCaptureListener).toHaveBeenCalledTimes(1);
+    expect(addScreenRecordingListener).toHaveBeenCalledTimes(1);
     expect(addExternalDisplayListener).toHaveBeenCalledTimes(1);
-    expect(state?.recording).toBe(false);
+    // The recording already running at launch is picked up and blocks playback.
+    expect(state?.recording).toBe(true);
     expect(state?.available).toBe(true);
-    expect(canPlay).toBe(true);
+    expect(canPlay).toBe(false);
   });
 
   it('every protected surface follows the switch', () => {
