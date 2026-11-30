@@ -1,10 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as React from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { ReaderFrame } from '@/components/layout/ReaderFrame';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
@@ -42,6 +42,14 @@ import { SecureContentView, capabilities } from '@modules/content-protection';
 const log = createLogger('library-reader');
 
 export default function LibraryReaderScreen() {
+  return (
+    <ReaderFrame>
+      <ReaderContent />
+    </ReaderFrame>
+  );
+}
+
+function ReaderContent() {
   const { partId } = useLocalSearchParams<{ partId: string }>();
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
@@ -91,7 +99,7 @@ export default function LibraryReaderScreen() {
 
   if (!capabilities.supportsSecureSurface || blockReason) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar title={t('security.title')} onBack={close} />
         <View className="flex-1 items-center justify-center px-8">
           <Icon name="shieldAlert" size={34} />
@@ -106,7 +114,7 @@ export default function LibraryReaderScreen() {
               : t('security.integrityBody')}
           </Text>
         </View>
-      </SafeAreaView>
+      </>
     );
   }
 
@@ -114,16 +122,16 @@ export default function LibraryReaderScreen() {
   // timeout.
   if (open.isPending || (!open.data && !open.isError) || (open.data && !pdfHtml)) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar onBack={close} />
         <Spinner fullscreen label={t('library.opening')} />
-      </SafeAreaView>
+      </>
     );
   }
 
   if (open.isError || !open.data) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar onBack={close} />
         <ErrorState
           error={open.error}
@@ -131,7 +139,7 @@ export default function LibraryReaderScreen() {
             if (partId) open.mutate(partId);
           }}
         />
-      </SafeAreaView>
+      </>
     );
   }
 
@@ -139,7 +147,7 @@ export default function LibraryReaderScreen() {
 
   if (recovery.lost) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar title={ticket.title} onBack={close} />
         <View className="flex-1 items-center justify-center px-8">
           <Icon name="error" size={34} />
@@ -148,14 +156,14 @@ export default function LibraryReaderScreen() {
           </Text>
           <Button label={t('common.retry')} onPress={recovery.retry} />
         </View>
-      </SafeAreaView>
+      </>
     );
   }
 
   const origin = new URL(ticket.url).origin;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <>
       <AppBar title={ticket.title} onBack={close} />
 
       <SecureContentView enabled={SCREEN_CAPTURE_PROTECTION_ENABLED} style={{ flex: 1 }}>
@@ -204,6 +212,6 @@ export default function LibraryReaderScreen() {
           <Watermark payload={ticket.watermark} width={width} height={height} active />
         </View>
       </SecureContentView>
-    </SafeAreaView>
+    </>
   );
 }

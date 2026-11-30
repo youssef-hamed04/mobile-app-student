@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as React from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { qk } from '@/api/query-keys';
 import { AppBar } from '@/components/layout/AppBar';
+import { ReaderFrame } from '@/components/layout/ReaderFrame';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
@@ -35,6 +35,14 @@ const log = createLogger('attachment-viewer');
  * text selection — so a protected PDF can't be saved or shared out of the app.
  */
 export default function AttachmentViewer() {
+  return (
+    <ReaderFrame>
+      <ReaderContent />
+    </ReaderFrame>
+  );
+}
+
+function ReaderContent() {
   const { attachmentId } = useLocalSearchParams<{ attachmentId: string }>();
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
@@ -83,7 +91,7 @@ export default function AttachmentViewer() {
 
   if (!capabilities.supportsSecureSurface || blockReason) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar title={t('security.title')} onBack={close} />
         <View className="flex-1 items-center justify-center px-8">
           <Icon name="shieldAlert" size={34} />
@@ -98,25 +106,25 @@ export default function AttachmentViewer() {
               : t('security.integrityBody')}
           </Text>
         </View>
-      </SafeAreaView>
+      </>
     );
   }
 
   if (query.isLoading) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar onBack={close} />
         <Spinner fullscreen label={t('player.authorizing')} />
-      </SafeAreaView>
+      </>
     );
   }
 
   if (query.isError || !query.data) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar onBack={close} />
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-      </SafeAreaView>
+      </>
     );
   }
 
@@ -124,7 +132,7 @@ export default function AttachmentViewer() {
 
   if (recovery.lost) {
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar title={t('courses.materials')} onBack={close} />
         <View className="flex-1 items-center justify-center px-8">
           <Icon name="error" size={34} />
@@ -133,7 +141,7 @@ export default function AttachmentViewer() {
           </Text>
           <Button label={t('common.retry')} onPress={recovery.retry} />
         </View>
-      </SafeAreaView>
+      </>
     );
   }
 
@@ -145,15 +153,15 @@ export default function AttachmentViewer() {
   if (isPdf && !pdfHtml) {
     // Waiting for the watermark artwork; bounded by its load timeout.
     return (
-      <SafeAreaView className="flex-1 bg-background">
+      <>
         <AppBar onBack={close} />
         <Spinner fullscreen label={t('library.opening')} />
-      </SafeAreaView>
+      </>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <>
       <AppBar title={t('courses.materials')} onBack={close} />
 
       <SecureContentView enabled={SCREEN_CAPTURE_PROTECTION_ENABLED} style={{ flex: 1 }}>
@@ -214,6 +222,6 @@ export default function AttachmentViewer() {
           <Watermark payload={ticket.watermark} width={width} height={height} active />
         </View>
       </SecureContentView>
-    </SafeAreaView>
+    </>
   );
 }
