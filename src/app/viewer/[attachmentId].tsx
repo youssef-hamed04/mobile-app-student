@@ -7,6 +7,7 @@ import { WebView } from 'react-native-webview';
 
 import { qk } from '@/api/query-keys';
 import { AppBar } from '@/components/layout/AppBar';
+import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
 import { Spinner } from '@/components/ui/Spinner';
@@ -19,7 +20,16 @@ import { usePdfWatermarkImage } from '@/features/library/use-pdf-watermark-image
 import { Watermark } from '@/features/video/components/Watermark';
 import { useProtectedScreen } from '@/hooks/use-content-protection';
 import { useTranslation } from '@/hooks/use-translation';
+import { createLogger } from '@/services/logger';
 import { SecureContentView, capabilities } from '@modules/content-protection';
+
+const log = createLogger('attachment-viewer');
+
+/**
+ * How many times a killed WebView renderer is replaced with a fresh one (and a
+ * fresh ticket) before the viewer gives up and offers a manual retry.
+ */
+const MAX_RENDERER_RESTARTS = 1;
 
 /**
  * Protected document viewer.
@@ -62,6 +72,30 @@ export default function AttachmentViewer() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
+  // Android kills a WebView's renderer when it runs out of memory, and iOS ends
+  // its content process; either way the view is left blank with nothing on
+  // screen to say so. Each restart remounts the WebView (new key) on a fresh
+  // ticket; after MAX_RENDERER_RESTARTS the student gets a retry button.
+  const [renderKey, setRenderKey] = React.useState(0);
+  const [restarts, setRestarts] = React.useState(0);
+  const [rendererLost, setRendererLost] = React.useState(false);
+  const onRendererGone = (didCrash: boolean | undefined) => {
+    log.warn('pdf renderer gone', { attachmentId, didCrash: didCrash ?? null, restarts });
+    if (restarts < MAX_RENDERER_RESTARTS) {
+      setRestarts((n) => n + 1);
+      setRenderKey((k) => k + 1);
+      void query.refetch();
+    } else {
+      setRendererLost(true);
+    }
+  };
+  const retryRenderer = () => {
+    setRendererLost(false);
+    setRestarts(0);
+    setRenderKey((k) => k + 1);
+    void query.refetch();
+  };
+
   if (!capabilities.supportsSecureSurface || blockReason) {
     return (
       <SafeAreaView className="flex-1 bg-background">
@@ -103,6 +137,21 @@ export default function AttachmentViewer() {
 
   const ticket = query.data;
 
+  if (rendererLost) {
+    return (
+      <SafeAreaView className="flex-1 bg-background">
+        <AppBar title={t('courses.materials')} onBack={close} />
+        <View className="flex-1 items-center justify-center px-8">
+          <Icon name="error" size={34} />
+          <Text variant="caption" tone="muted" className="mb-4 mt-2 text-center">
+            {t('library.readerFailed')}
+          </Text>
+          <Button label={t('common.retry')} onPress={retryRenderer} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   // Only PDFs need pdf.js; Android's WebView draws images perfectly well and
   // routing them through a canvas renderer would cost quality for nothing.
   const isPdf = isPdfUrl(ticket.url);
@@ -125,6 +174,7 @@ export default function AttachmentViewer() {
       <SecureContentView enabled={SCREEN_CAPTURE_PROTECTION_ENABLED} style={{ flex: 1 }}>
         <View className="flex-1">
           <WebView
+            key={renderKey}
             source={
               isPdf && pdfHtml
                 ? { html: pdfHtml, baseUrl: origin }
@@ -144,6 +194,19 @@ export default function AttachmentViewer() {
             cacheEnabled={false}
             sharedCookiesEnabled={false}
             thirdPartyCookiesEnabled={false}
+            // The page reports whether it managed to draw the document. A
+            // canvas leaves no trace in logs or the view tree, so without this
+            // a failed render is indistinguishable from a blank screen.
+            onMessage={(e) => {
+              const msg = e.nativeEvent.data;
+              if (msg.startsWith('fail:')) {
+                log.warn('pdf render failed', { attachmentId, reason: msg.slice(5) });
+              } else if (msg.startsWith('ok:')) {
+                log.info('pdf rendered', { attachmentId, pages: msg.slice(3) });
+              }
+            }}
+            onRenderProcessGone={(e) => onRendererGone(e.nativeEvent.didCrash)}
+            onContentProcessDidTerminate={() => onRendererGone(undefined)}
             // PDFs are drawn by a page loaded from HTML with `origin` as its
             // base URL; iOS asks this callback about that load (with the
             // base URL itself), Android does not. Refusing it left the viewer

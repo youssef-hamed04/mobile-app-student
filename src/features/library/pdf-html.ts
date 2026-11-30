@@ -21,6 +21,12 @@
  * to a canvas. Nothing is written to storage and there is no download path.
  */
 
+import {
+  PDF_MAX_CANVAS_PIXELS,
+  PDF_MAX_LIVE_PAGES,
+  PDF_NEAR_MARGIN,
+  PDF_PAGE_LOOP_SCRIPT,
+} from './pdf-page-loop';
 import { PDF_WATERMARK_LOAD_TIMEOUT_MS, PDF_WATERMARK_SCRIPT } from './pdf-watermark';
 
 const PDFJS_VERSION = '3.11.174';
@@ -86,7 +92,8 @@ export function buildPdfHtml(
 <style>
   html, body { margin:0; padding:0; background:#0b0b0d; }
   #pages { padding: 8px 0 24px; }
-  canvas { display:block; width:100%; height:auto; margin:0 auto 10px; background:#fff; }
+  .page { width:100%; margin:0 auto 10px; background:#fff; }
+  canvas { display:block; width:100%; height:100%; }
   #status {
     color:#e7e7ea; font:15px -apple-system, Roboto, sans-serif;
     padding:32px 24px; text-align:center; line-height:1.6;
@@ -101,6 +108,7 @@ export function buildPdfHtml(
 <script src="${PDFJS_BASE}/pdf.min.js" integrity="${PDFJS_SRI}" crossorigin="anonymous"></script>
 <script>
 ${PDF_WATERMARK_SCRIPT}
+${PDF_PAGE_LOOP_SCRIPT}
 (function () {
   var pages  = document.getElementById('pages');
   var status = document.getElementById('status');
@@ -144,40 +152,40 @@ ${PDF_WATERMARK_SCRIPT}
   }).then(function (loaded) {
     var doc = loaded[0];
     var image = loaded[1];
-    status.textContent = '';
 
-    // Draw above CSS resolution so text stays sharp when the reader zooms in,
-    // but cap it — a tall page at 4x on a dense screen can exhaust the canvas
-    // memory limit and render nothing at all.
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var width = pages.clientWidth || window.innerWidth;
-    var chain = Promise.resolve();
-
-    for (var i = 1; i <= doc.numPages; i++) {
-      (function (n) {
-        chain = chain.then(function () {
-          return doc.getPage(n).then(function (page) {
-            var base = page.getViewport({ scale: 1 });
-            var viewport = page.getViewport({ scale: (width / base.width) * dpr });
-            var canvas = document.createElement('canvas');
-            canvas.width = Math.floor(viewport.width);
-            canvas.height = Math.floor(viewport.height);
-            pages.appendChild(canvas);
-            var ctx = canvas.getContext('2d');
-            return page.render({
-              canvasContext: ctx,
-              viewport: viewport,
-            }).promise.then(function () {
-              // Into the page's own pixels: the marks scroll and zoom with it.
-              __swWatermark.burnImage(ctx, canvas.width, canvas.height, image);
-              __swWatermark.burnText(ctx, canvas.width, canvas.height, watermarkText, dpr);
-            });
-          });
-        });
-      })(i);
-    }
-
-    return chain.then(function () { report('ok:' + doc.numPages); });
+    // Pages are drawn lazily, one at a time, and released as soon as they are
+    // finished; see pdf-page-loop.ts for why drawing them all up front killed
+    // the WebView on 600 dpi scans.
+    return __swPages.start({
+      doc: doc,
+      document: document,
+      container: pages,
+      cssWidth: pages.clientWidth || window.innerWidth,
+      // Above CSS resolution so text stays sharp when the reader zooms in;
+      // the canvas area cap in pdf-page-loop bounds what that costs.
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      maxLive: ${PDF_MAX_LIVE_PAGES},
+      maxPixels: ${PDF_MAX_CANVAS_PIXELS},
+      viewportCenter: function () { return window.scrollY + window.innerHeight / 2; },
+      observe: function (el, onChange) {
+        if (!window.IntersectionObserver) { onChange(true); return; }
+        new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) onChange(entries[i].isIntersecting);
+        }, { rootMargin: '${PDF_NEAR_MARGIN}' }).observe(el);
+      },
+      decorate: function (ctx, w, h, pixelRatio) {
+        // Into the page's own pixels: the marks scroll and zoom with it.
+        __swWatermark.burnImage(ctx, w, h, image);
+        __swWatermark.burnText(ctx, w, h, watermarkText, pixelRatio);
+      },
+      report: function (msg) {
+        if (msg.indexOf('fail:') === 0) fail(msg.slice(5)); else report(msg);
+      },
+      onFirstPage: function () {
+        status.textContent = '';
+        report('ok:' + doc.numPages);
+      },
+    });
   }).catch(function (e) { fail(String((e && (e.name || e.message)) || e)); });
 })();
 </script>
