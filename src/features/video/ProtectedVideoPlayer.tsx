@@ -4,13 +4,12 @@ import * as React from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/ui/Button';
+import { Button, IconButton } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
 import { Spinner } from '@/components/ui/Spinner';
 import { Text } from '@/components/ui/Text';
 import {
-  CONTROLS_HIDE_DELAY_MS,
   PLAYER_ROTATION_HOT_SWAP,
   RESUME_IGNORE_TAIL_SECONDS,
   RESUME_PROMPT_MIN_SECONDS,
@@ -42,6 +41,7 @@ import {
 import { buildPlayerSource } from './source';
 import { usePlayAllowance } from './usePlayAllowance';
 import { usePlaybackTicket } from './usePlaybackTicket';
+import { usePlayerControls } from './usePlayerControls';
 import { useWatchProgress } from './useWatchProgress';
 
 const log = createLogger('player');
@@ -112,7 +112,6 @@ export function ProtectedVideoPlayer({
   const activeQualityLabel = usePlayerStore((s) => s.activeQualityLabel);
   const resetSession = usePlayerStore((s) => s.resetSession);
 
-  const [controlsVisible, setControlsVisible] = React.useState(true);
   const [settingsPanel, setSettingsPanel] = React.useState<SettingsPanel | null>(null);
   /**
    * The picture's aspect ratio, from the track the player actually loaded.
@@ -129,7 +128,8 @@ export function ProtectedVideoPlayer({
   const [resumePrompt, setResumePrompt] = React.useState<number | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
 
-  const hideTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [scrubbing, setScrubbing] = React.useState(false);
+  const [dismissedWarning, setDismissedWarning] = React.useState<string | null>(null);
   const lastPositionRef = React.useRef(0);
   const wasPlayingRef = React.useRef(false);
   /** Mirror of the `playing` state, readable inside listeners without a re-subscribe. */
@@ -148,6 +148,7 @@ export function ProtectedVideoPlayer({
   // the player had been paused by the expiry screen.
   const reload = React.useCallback(() => {
     wasPlayingRef.current = true;
+    setDismissedWarning(null);
     reissue();
   }, [reissue]);
 
@@ -685,44 +686,42 @@ export function ProtectedVideoPlayer({
 
   // ---- controls auto-hide -------------------------------------------------
 
-  const bumpControls = React.useCallback(() => {
-    setControlsVisible(true);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(
-      () => setControlsVisible(false),
-      CONTROLS_HIDE_DELAY_MS
-    );
-  }, []);
-
-  React.useEffect(() => {
-    if (playing) bumpControls();
-    else {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      setControlsVisible(true);
-    }
-    return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-    };
-  }, [playing, bumpControls]);
+  const closeSettings = React.useCallback(() => setSettingsPanel(null), []);
+  const controls = usePlayerControls(playing, settingsPanel !== null, scrubbing);
+  const bumpControls = controls.reveal;
 
   // ---- orientation --------------------------------------------------------
 
+  const orientationPending = React.useRef(false);
+  const mounted = React.useRef(true);
   React.useEffect(
-    () => () => {
-      void ScreenOrientation.unlockAsync();
-      resetSession();
+    () => {
+      mounted.current = true;
+      return () => {
+        mounted.current = false;
+        void ScreenOrientation.unlockAsync().catch(() => undefined);
+        resetSession();
+      };
     },
     [resetSession]
   );
 
   const toggleFullscreen = async () => {
-    const next = !isFullscreen;
-    setFullscreen(next);
-    await ScreenOrientation.lockAsync(
-      next
-        ? ScreenOrientation.OrientationLock.LANDSCAPE
-        : ScreenOrientation.OrientationLock.PORTRAIT_UP
-    );
+    if (orientationPending.current) return;
+    orientationPending.current = true;
+    const next = !(isFullscreen || width > height);
+    try {
+      await ScreenOrientation.lockAsync(
+        next
+          ? ScreenOrientation.OrientationLock.LANDSCAPE
+          : ScreenOrientation.OrientationLock.PORTRAIT_UP
+      );
+      if (mounted.current) setFullscreen(next);
+    } catch {
+      log.warn('Orientation lock unavailable');
+    } finally {
+      orientationPending.current = false;
+    }
   };
 
   // ---- render gates --------------------------------------------------------
@@ -885,8 +884,7 @@ export function ProtectedVideoPlayer({
     aspect: videoAspect,
   });
 
-  const toggleControls = () =>
-    controlsVisible ? setControlsVisible(false) : bumpControls();
+
 
   // Actions go to the player on screen now (playerRef), which during a
   // rotation hand-over can be newer than the one this render closed over.
@@ -935,7 +933,7 @@ export function ProtectedVideoPlayer({
       enabled={SCREEN_CAPTURE_PROTECTION_ENABLED}
       style={{ width: surfaceWidth, height: surfaceHeight, backgroundColor: '#000' }}
     >
-      <View style={{ width: '100%', height: '100%' }}>
+      <View onTouchStart={controls.cancel} onTouchEnd={controls.schedule} onTouchCancel={controls.schedule} style={{ width: '100%', height: '100%' }}>
         <VideoView
           player={player}
           style={{ width: '100%', height: '100%' }}
@@ -949,7 +947,14 @@ export function ProtectedVideoPlayer({
           accessible={false}
         />
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.videoPlayer')}
+          onPress={controls.toggle}
+          className="absolute inset-0"
+        />
         <PlayerControls
+          onScrubbing={setScrubbing}
           mode={immersive ? 'overlay' : 'transport'}
           insets={insets}
           playing={playing}
@@ -958,7 +963,7 @@ export function ProtectedVideoPlayer({
           duration={duration || ticket.resumePositionSeconds}
           muted={muted}
           fullscreen={immersive}
-          visible={controlsVisible && resumePrompt === null}
+          visible={controls.visible && resumePrompt === null}
           hasCaptions={ticket.captions.length > 0}
           title={title}
           subtitle={subtitle}
@@ -967,9 +972,9 @@ export function ProtectedVideoPlayer({
           onSeekBy={onSeekBy}
           onToggleMute={onToggleMute}
           onToggleFullscreen={() => void toggleFullscreen()}
-          onOpenSettings={() => {
+          onOpenSettings={(panel) => {
             bumpControls();
-            setSettingsPanel('root');
+            setSettingsPanel(panel);
           }}
           onClose={closePlayer}
         />
@@ -1004,43 +1009,30 @@ export function ProtectedVideoPlayer({
               {t('network.offlineBanner')}
             </Text>
           </View>
-        ) : allowance.data && allowance.data.remaining <= 1 ? (
-          /* The last-play warning.
-           *
-           * Shown only on the final play, and only while the video is
-           * actually playing — a count on every video every time would be
-           * noise, and the number a student needs is "this is the last
-           * one", not "3 of 3".
-           *
-           * Suppressed while offline, because the banner above is the
-           * more urgent message and two stacked banners read as neither.
-           *
-           * This is advisory. The limit is enforced server-side when the
-           * ticket is issued, so a student who never sees this banner is
-           * limited identically — the warning exists so the refusal is
-           * not a surprise, not to do the enforcing. */
-          <View className="absolute inset-x-0 top-0 items-center bg-warning py-1">
-            <Text variant="caption" className="text-black">
+        ) : dismissedWarning !== videoId && allowance.data && allowance.data.remaining <= 1 ? (
+          /* Dismissal belongs to the viewing session, across ticket rotations. */
+          <View className="absolute inset-x-0 flex-row items-center bg-warning px-2" style={{ top: immersive ? insets.top : 0, left: immersive ? insets.left : 0, right: immersive ? insets.right : 0 }}>
+            <Text variant="caption" className="flex-1 text-black">
               {allowance.data.remaining <= 0
                 ? t('player.playsExhausted')
                 : t('player.lastPlayWarning')}
             </Text>
+            <IconButton icon="close" accessibilityLabel={t('common.close')} color="#000000" onPress={() => setDismissedWarning(videoId)} />
           </View>
         ) : null}
       </View>
     </SecureContentView>
   );
 
-  const settingsSheet = (
+  const settingsSheet = settingsPanel !== null && (
     <PlayerSettingsSheet
-      visible={settingsPanel !== null}
-      initialPanel={settingsPanel ?? 'root'}
-      onClose={() => setSettingsPanel(null)}
+      visible
+      initialPanel={settingsPanel}
+      onClose={closeSettings}
       availableQualities={availableQualities}
       captions={ticket.captions}
       activeCaption={activeCaption}
       onSelectCaption={setActiveCaption}
-      onSelectQuality={() => setReloadKey((k) => k + 1)}
       autoQualityLabel={activeQualityLabel}
     />
   );
@@ -1048,15 +1040,7 @@ export function ProtectedVideoPlayer({
   if (immersive) {
     return (
       <View className="flex-1 items-center justify-center bg-black">
-        {/* The tap target is the whole screen: a tap anywhere toggles the chrome. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('a11y.videoPlayer')}
-          onPress={toggleControls}
-          style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center' }}
-        >
-          {surface}
-        </Pressable>
+        {surface}
         {settingsSheet}
       </View>
     );
@@ -1066,16 +1050,7 @@ export function ProtectedVideoPlayer({
     <View className="flex-1 bg-black">
       <PlayerHeader title={title} subtitle={subtitle} onClose={closePlayer} topInset={insets.top} />
 
-      {/* The band is centred in whatever height the header and dock leave.
-          A tap on the band (or the bars beside it) toggles the transport. */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('a11y.videoPlayer')}
-        onPress={toggleControls}
-        style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
-      >
-        {surface}
-      </Pressable>
+      <View className="flex-1 items-center justify-center">{surface}</View>
 
       <PlayerDock
         playing={playing}

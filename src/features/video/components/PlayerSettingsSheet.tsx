@@ -24,8 +24,6 @@ export interface PlayerSettingsSheetProps {
   captions: CaptionTrack[];
   activeCaption: string | null;
   onSelectCaption: (language: string | null) => void;
-  /** Reloads the stream at the chosen ceiling. */
-  onSelectQuality: (quality: QualityLevel) => void;
   autoQualityLabel: string | null;
   /**
    * Which panel opens first. The portrait dock's speed / quality / captions
@@ -54,7 +52,6 @@ export function PlayerSettingsSheet({
   captions,
   activeCaption,
   onSelectCaption,
-  onSelectQuality,
   autoQualityLabel,
   initialPanel = 'root',
 }: PlayerSettingsSheetProps) {
@@ -66,10 +63,6 @@ export function PlayerSettingsSheet({
   const setRate = usePlayerStore((s) => s.setRate);
   const preferredQuality = usePlayerStore((s) => s.preferredQuality);
   const setPreferredQuality = usePlayerStore((s) => s.setPreferredQuality);
-
-  React.useEffect(() => {
-    setPanel(visible ? initialPanel : 'root');
-  }, [visible, initialPanel]);
 
   const qualityOptions: QualityLevel[] = React.useMemo(() => {
     const ordered: QualityLevel[] = ['1080p', '720p', '480p'];
@@ -96,7 +89,7 @@ export function PlayerSettingsSheet({
           : t('player.settings');
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={title} maxHeightRatio={0.7}>
+    <Sheet inline visible={visible} onClose={onClose} title={title} maxHeightRatio={0.7}>
       {panel === 'root' ? (
         <View className="pb-2">
           <Row
@@ -136,7 +129,6 @@ export function PlayerSettingsSheet({
               selected={preferredQuality === q}
               onPress={() => {
                 setPreferredQuality(q);
-                onSelectQuality(q);
                 onClose();
               }}
             />
