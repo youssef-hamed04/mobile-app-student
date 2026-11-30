@@ -235,7 +235,8 @@ export default function RegisterScreen() {
     /* Same plate as the login screen — the two are one flow, and a user who
        taps "Create an account" should not feel they left the app. */
     <Screen
-      keyboardAvoiding
+      scroll={false}
+      keyboardAvoiding={false}
       edges={['top', 'bottom']}
       padded={false}
       background="bg-brand-400"
@@ -577,50 +578,50 @@ export default function RegisterScreen() {
             </Text>
           </View>
         ) : null}
-      </Screen>
 
-      {/* The action bar stays on the plate rather than sitting on a white
-          slab, so the screen reads as one surface the way login does. */}
-      <View className="gap-3 border-t border-outline px-4 pb-6 pt-3">
-        {step < 2 ? (
-          <Button
-            label={t('common.next')}
-            onPress={goNext}
-            variant="onPlate"
-            size="lg"
-            fullWidth
-            iconEnd="chevron-right"
-          />
-        ) : (
-          <Button
-            label={submitting ? t('auth.registering') : t('auth.register')}
-            onPress={submit}
-            loading={submitting}
-            variant="onPlate"
-            size="lg"
-            fullWidth
-          />
-        )}
+        {/* The action bar stays on the plate rather than sitting on a white
+            slab, so the screen reads as one surface the way login does. */}
+        <View className="gap-3 border-t border-outline px-4 pb-6 pt-3">
+          {step < 2 ? (
+            <Button
+              label={t('common.next')}
+              onPress={goNext}
+              variant="onPlate"
+              size="lg"
+              fullWidth
+              iconEnd="chevron-right"
+            />
+          ) : (
+            <Button
+              label={submitting ? t('auth.registering') : t('auth.register')}
+              onPress={submit}
+              loading={submitting}
+              variant="onPlate"
+              size="lg"
+              fullWidth
+            />
+          )}
 
-        {step === 0 ? (
-          <View className="flex-row items-center justify-center gap-1">
-            <Text variant="caption" tone="none" className="text-brand-900">
-              {t('auth.haveAccount')}
-            </Text>
-            <Link href="/(auth)/login" asChild>
-              <Text variant="label" tone="none" className="text-danger-800 underline">
-                {t('auth.login')}
+          {step === 0 ? (
+            <View className="flex-row items-center justify-center gap-1">
+              <Text variant="caption" tone="none" className="text-brand-900">
+                {t('auth.haveAccount')}
               </Text>
-            </Link>
-          </View>
-        ) : (
-          <Badge
-            label={t('auth.stepOf', { current: step + 1, total: TOTAL_STEPS })}
-            tone="onPlate"
-            className="self-center"
-          />
-        )}
-      </View>
+              <Link href="/(auth)/login" asChild>
+                <Text variant="label" tone="none" className="text-danger-800 underline">
+                  {t('auth.login')}
+                </Text>
+              </Link>
+            </View>
+          ) : (
+            <Badge
+              label={t('auth.stepOf', { current: step + 1, total: TOTAL_STEPS })}
+              tone="onPlate"
+              className="self-center"
+            />
+          )}
+        </View>
+      </Screen>
     </Screen>
   );
 }

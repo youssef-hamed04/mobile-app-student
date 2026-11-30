@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -41,6 +42,10 @@ export interface ScreenProps {
   background?: string;
 }
 
+export function keyboardOverlap(frameY: number, height: number, keyboardY?: number) {
+  return keyboardY === undefined ? 0 : Math.max(0, frameY + height - keyboardY);
+}
+
 /**
  * Screen shell.
  *
@@ -65,6 +70,24 @@ export function Screen({
   background,
 }: ScreenProps) {
   const { colors } = useTheme();
+
+  // Some edge-to-edge windows keep their full height above the IME. Measure
+  // the remaining overlap after native resize so we only compensate once.
+  const frame = React.useRef<View>(null);
+  const [overlap, setOverlap] = React.useState(0);
+  const measureKeyboard = React.useCallback(() => {
+    if (Platform.OS !== 'android' || !keyboardAvoiding) return;
+    frame.current?.measureInWindow((_x, y, _width, height) => {
+      const keyboard = Keyboard.metrics();
+      setOverlap(keyboardOverlap(y, height, keyboard?.screenY));
+    });
+  }, [keyboardAvoiding]);
+  React.useEffect(() => {
+    if (Platform.OS !== 'android' || !keyboardAvoiding) return;
+    const show = Keyboard.addListener('keyboardDidShow', measureKeyboard);
+    const hide = Keyboard.addListener('keyboardDidHide', () => setOverlap(0));
+    return () => { show.remove(); hide.remove(); };
+  }, [keyboardAvoiding, measureKeyboard]);
 
   const body = scroll ? (
     <ScrollView
@@ -99,14 +122,10 @@ export function Screen({
     <View className={cn('flex-1', padded && 'px-4', contentClassName)}>{children}</View>
   );
 
-  // Android resizes the window itself (softwareKeyboardLayoutMode: 'resize'
-  // in app.config.ts), so 'height' lets this view shrink with it instead of
-  // fighting it. The previous `undefined` behaviour meant the view did nothing
-  // on Android, and the 24px offset it passed alongside was inert.
-  const wrapped = keyboardAvoiding ? (
+  const wrapped = keyboardAvoiding && Platform.OS === 'ios' ? (
     <KeyboardAvoidingView
       className="flex-1"
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
     >
       {body}
     </KeyboardAvoidingView>
@@ -120,10 +139,12 @@ export function Screen({
       className={cn('flex-1', background ?? 'bg-background', className)}
     >
       {hideNetworkBanner ? null : <NetworkBanner />}
-      {wrapped}
-      {footer ? (
-        <View className="border-t border-border bg-surface px-4 pb-6 pt-3">{footer}</View>
-      ) : null}
+      <View ref={frame} collapsable={false} onLayout={measureKeyboard} style={{ flex: 1, paddingBottom: overlap }}>
+        {wrapped}
+        {footer ? (
+          <View className="border-t border-border bg-surface px-4 pb-6 pt-3">{footer}</View>
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
