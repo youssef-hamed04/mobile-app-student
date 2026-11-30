@@ -28,14 +28,14 @@ const android = resolveReleaseFeatures('android', OFF);
 const root = join(__dirname, '..');
 
 describe('Android release flags', () => {
-  it('turns everything off on Android when the variables are absent', () => {
+  it('keeps Library available when build variables are absent', () => {
     jest.isolateModules(() => {
       const { Platform } = require('react-native');
       const original = Platform.OS;
       Platform.OS = 'android';
       try {
         const real = require('@/config/release-features');
-        expect(real.releaseFeatures).toEqual(OFF);
+        expect(real.releaseFeatures).toEqual({ ...OFF, library: true });
       } finally {
         Platform.OS = original;
       }
@@ -94,7 +94,7 @@ describe('iOS is consumption-only too (owner decision 2026-11-10)', () => {
       expect(resolveReleaseFeatures(platform, ON)).toEqual({ ...OFF, library: true });
       expect(resolveReleaseFeatures(platform, OFF)).toEqual(OFF);
     }
-    expect(loadOn('ios').features).toEqual(OFF);
+    expect(loadOn('ios').features).toEqual({ ...OFF, library: true });
   });
 
   it('never opens the wallet route; the library follows its own switch', () => {
@@ -106,11 +106,11 @@ describe('iOS is consumption-only too (owner decision 2026-11-10)', () => {
 });
 
 describe('the same real modules on Android', () => {
-  it('turn every feature off and refuse the routes', () => {
+  it('allow Library browsing and reading and refuse wallet access', () => {
     const { features, isSafeInternalRoute: guard } = loadOn('android');
-    expect(features).toEqual(OFF);
-    expect(guard('/library')).toBe(false);
-    expect(guard('/library/reader/p1')).toBe(false);
+    expect(features).toEqual({ ...OFF, library: true });
+    expect(guard('/library')).toBe(true);
+    expect(guard('/library/reader/p1')).toBe(true);
     expect(guard('/wallet')).toBe(false);
     expect(guard('/lesson/l1')).toBe(true);
     expect(guard('/viewer/a1')).toBe(true);

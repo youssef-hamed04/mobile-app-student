@@ -30,14 +30,6 @@ const schema = z.object({
     drm: boolish,
     rootDetection: boolish,
     queryPersistence: boolish,
-    /**
-     * Store-release scope. `release-features.ts` applies them on every
-     * platform: only `library` is read from here; wallet, activation, prices
-     * and purchases are forced off (consumption-only, iOS and Android). They
-     * default to off so a missing variable fails toward the restricted
-     * release, never toward selling.
-     */
-    library: boolish,
     wallet: boolish,
     courseActivation: boolish,
     coursePrices: boolish,
@@ -78,7 +70,6 @@ function read(): Env {
       drm: process.env.EXPO_PUBLIC_ENABLE_DRM ?? 'false',
       rootDetection: process.env.EXPO_PUBLIC_ENABLE_ROOT_DETECTION ?? 'true',
       queryPersistence: process.env.EXPO_PUBLIC_ENABLE_QUERY_PERSISTENCE ?? 'true',
-      library: process.env.EXPO_PUBLIC_ENABLE_LIBRARY ?? 'false',
       wallet: process.env.EXPO_PUBLIC_ENABLE_WALLET ?? 'false',
       courseActivation: process.env.EXPO_PUBLIC_ENABLE_COURSE_ACTIVATION ?? 'false',
       coursePrices: process.env.EXPO_PUBLIC_SHOW_COURSE_PRICES ?? 'false',
