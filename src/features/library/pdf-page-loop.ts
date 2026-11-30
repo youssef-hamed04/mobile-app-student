@@ -16,7 +16,11 @@
  * The loop below keeps memory bounded by the screen, not by the document:
  *
  *   - Every page gets a placeholder of the right height up front, so the
- *     scroll bar and scroll position are right from the start.
+ *     scroll bar and scroll position are right from the start. The height is
+ *     a padding-top percentage rather than CSS aspect-ratio, which Android
+ *     System WebView only supports from Chrome 88: on an older WebView every
+ *     placeholder would collapse to 0 px, every page would count as "near",
+ *     and the loop would fall back to drawing the whole document.
  *   - Only pages near the viewport are drawn, ONE at a time, nearest first.
  *   - Each page's decoded images are released (`page.cleanup()`) as soon as
  *     its canvas and watermarks are finished, also when drawing fails.
@@ -26,6 +30,9 @@
  *   - A canvas never exceeds `maxPixels`, however wide the screen or high the
  *     pixel ratio: a landscape tablet at 2x would otherwise ask for 20+ MB per
  *     page.
+ *   - When the width changes (the tablet is rotated) every canvas is dropped
+ *     and the visible pages are drawn again at the new width, so text stays
+ *     sharp; a page still drawing at the old width is discarded, not shown.
  *
  * It is a script string, like PDF_WATERMARK_SCRIPT, so the jest suite runs the
  * exact code the WebView runs. ES5 only: it is injected verbatim into a page.
@@ -86,7 +93,7 @@ var __swPages = (function () {
    *   decorate(ctx, width, height, scale),  // watermarks, after each page
    *   report(message), onFirstPage()
    * }
-   * Returns { stop() }.
+   * Returns { stop(), relayout(cssWidth) }.
    */
   function start(env) {
     var doc = env.doc;
@@ -97,6 +104,7 @@ var __swPages = (function () {
     var stopped = false;
     var firstDone = false;
     var ratio = 1.4142;  // until page 1 says otherwise
+    var generation = 0;  // bumped by relayout(); older renders are discarded
 
     function freePage(n) {
       var slot = slots[n - 1];
@@ -147,6 +155,7 @@ var __swPages = (function () {
     }
 
     function drawPage(n) {
+      var gen = generation;
       return doc.getPage(n).then(function (page) {
         var released = false;
         function release() { if (!released) { released = true; try { page.cleanup(); } catch (e) {} } }
@@ -155,14 +164,14 @@ var __swPages = (function () {
           var scale = canvasScale(base.width, base.height, env.cssWidth, env.dpr, env.maxPixels);
           var viewport = page.getViewport({ scale: scale });
           var slot = slots[n - 1];
-          slot.el.style.aspectRatio = base.width + ' / ' + base.height;
+          slot.el.style.paddingTop = (base.height / base.width) * 100 + '%';
           var canvas = env.document.createElement('canvas');
           canvas.width = Math.floor(viewport.width);
           canvas.height = Math.floor(viewport.height);
           var ctx = canvas.getContext('2d');
           return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
             release();
-            if (stopped) { canvas.width = 0; canvas.height = 0; return; }
+            if (stopped || gen !== generation) { canvas.width = 0; canvas.height = 0; return; }
             env.decorate(ctx, canvas.width, canvas.height, scale / ((env.cssWidth / base.width) || 1));
             slot.el.appendChild(canvas);
             slot.canvas = canvas;
@@ -187,7 +196,7 @@ var __swPages = (function () {
       for (var n = 1; n <= doc.numPages; n++) {
         var el = env.document.createElement('div');
         el.className = 'page';
-        el.style.aspectRatio = '1 / ' + ratio;
+        el.style.paddingTop = ratio * 100 + '%';
         env.container.appendChild(el);
         slots.push({ el: el, canvas: null });
         (function (page) {
@@ -203,6 +212,13 @@ var __swPages = (function () {
         stop: function () {
           stopped = true;
           for (var p = drawn.length - 1; p >= 0; p--) freePage(drawn[p]);
+        },
+        relayout: function (cssWidth) {
+          if (stopped || !(cssWidth > 0) || Math.abs(cssWidth - env.cssWidth) < 1) return;
+          env.cssWidth = cssWidth;
+          generation++;
+          for (var p = drawn.length - 1; p >= 0; p--) freePage(drawn[p]);
+          pump();
         },
       };
     });

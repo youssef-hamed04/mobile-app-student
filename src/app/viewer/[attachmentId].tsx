@@ -17,6 +17,7 @@ import { lessonsApi } from '@/features/lessons/api';
 import { buildPdfHtml, isPdfUrl } from '@/features/library/pdf-html';
 import { identityFromPayload } from '@/features/library/pdf-watermark';
 import { usePdfWatermarkImage } from '@/features/library/use-pdf-watermark-image';
+import { useRendererRecovery } from '@/features/library/use-renderer-recovery';
 import { Watermark } from '@/features/video/components/Watermark';
 import { useProtectedScreen } from '@/hooks/use-content-protection';
 import { useTranslation } from '@/hooks/use-translation';
@@ -24,12 +25,6 @@ import { createLogger } from '@/services/logger';
 import { SecureContentView, capabilities } from '@modules/content-protection';
 
 const log = createLogger('attachment-viewer');
-
-/**
- * How many times a killed WebView renderer is replaced with a fresh one (and a
- * fresh ticket) before the viewer gives up and offers a manual retry.
- */
-const MAX_RENDERER_RESTARTS = 1;
 
 /**
  * Protected document viewer.
@@ -53,6 +48,14 @@ export default function AttachmentViewer() {
     enabled: !!attachmentId && capabilities.supportsSecureSurface,
     gcTime: 0,
     staleTime: 0,
+    // Not on focus or reconnect. The page downloads the whole document once,
+    // at open, so the grant has done its job by the time the student switches
+    // apps. Re-issuing it on return (the app-wide default) produced a new URL,
+    // which rebuilt the page: the PDF was downloaded and decoded again from
+    // page 1 and the reading position was lost - while also logging another
+    // "open". A new grant is still requested on every visit and by recovery.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   // The Student Web watermark, burned into every rendered page. Built once per
@@ -72,29 +75,11 @@ export default function AttachmentViewer() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
-  // Android kills a WebView's renderer when it runs out of memory, and iOS ends
-  // its content process; either way the view is left blank with nothing on
-  // screen to say so. Each restart remounts the WebView (new key) on a fresh
-  // ticket; after MAX_RENDERER_RESTARTS the student gets a retry button.
-  const [renderKey, setRenderKey] = React.useState(0);
-  const [restarts, setRestarts] = React.useState(0);
-  const [rendererLost, setRendererLost] = React.useState(false);
-  const onRendererGone = (didCrash: boolean | undefined) => {
-    log.warn('pdf renderer gone', { attachmentId, didCrash: didCrash ?? null, restarts });
-    if (restarts < MAX_RENDERER_RESTARTS) {
-      setRestarts((n) => n + 1);
-      setRenderKey((k) => k + 1);
-      void query.refetch();
-    } else {
-      setRendererLost(true);
-    }
-  };
-  const retryRenderer = () => {
-    setRendererLost(false);
-    setRestarts(0);
-    setRenderKey((k) => k + 1);
-    void query.refetch();
-  };
+  // A renderer killed for memory leaves a blank view; see use-renderer-recovery.
+  const recovery = useRendererRecovery({
+    reissue: () => void query.refetch(),
+    onGone: (info) => log.warn('pdf renderer gone', { attachmentId, ...info }),
+  });
 
   if (!capabilities.supportsSecureSurface || blockReason) {
     return (
@@ -137,7 +122,7 @@ export default function AttachmentViewer() {
 
   const ticket = query.data;
 
-  if (rendererLost) {
+  if (recovery.lost) {
     return (
       <SafeAreaView className="flex-1 bg-background">
         <AppBar title={t('courses.materials')} onBack={close} />
@@ -146,7 +131,7 @@ export default function AttachmentViewer() {
           <Text variant="caption" tone="muted" className="mb-4 mt-2 text-center">
             {t('library.readerFailed')}
           </Text>
-          <Button label={t('common.retry')} onPress={retryRenderer} />
+          <Button label={t('common.retry')} onPress={recovery.retry} />
         </View>
       </SafeAreaView>
     );
@@ -174,7 +159,7 @@ export default function AttachmentViewer() {
       <SecureContentView enabled={SCREEN_CAPTURE_PROTECTION_ENABLED} style={{ flex: 1 }}>
         <View className="flex-1">
           <WebView
-            key={renderKey}
+            key={recovery.key}
             source={
               isPdf && pdfHtml
                 ? { html: pdfHtml, baseUrl: origin }
@@ -205,8 +190,8 @@ export default function AttachmentViewer() {
                 log.info('pdf rendered', { attachmentId, pages: msg.slice(3) });
               }
             }}
-            onRenderProcessGone={(e) => onRendererGone(e.nativeEvent.didCrash)}
-            onContentProcessDidTerminate={() => onRendererGone(undefined)}
+            onRenderProcessGone={recovery.onRenderProcessGone}
+            onContentProcessDidTerminate={recovery.onContentProcessDidTerminate}
             // PDFs are drawn by a page loaded from HTML with `origin` as its
             // base URL; iOS asks this callback about that load (with the
             // base URL itself), Android does not. Refusing it left the viewer

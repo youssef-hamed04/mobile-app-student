@@ -147,6 +147,7 @@ function startReader(numPages: number, docOpts: { failOn?: number } = {}) {
   const pdf = fakeDoc(numPages, docOpts);
   const observers = new Map<number, (near: boolean) => void>();
   const reports: string[] = [];
+  const decorated: number[] = [];
   let firstPage = 0;
   let slotIndex = 0;
   const handle = loop.start({
@@ -158,7 +159,7 @@ function startReader(numPages: number, docOpts: { failOn?: number } = {}) {
     maxLive: PDF_MAX_LIVE_PAGES,
     maxPixels: PDF_MAX_CANVAS_PIXELS,
     observe: (_el: unknown, onChange: (near: boolean) => void) => observers.set(++slotIndex, onChange),
-    decorate: () => undefined,
+    decorate: (_ctx: unknown, w: number) => decorated.push(w),
     report: (m: string) => reports.push(m),
     onFirstPage: () => firstPage++,
   });
@@ -170,7 +171,7 @@ function startReader(numPages: number, docOpts: { failOn?: number } = {}) {
     for (const n of pages) observers.get(n)!(true);
     await settleAll();
   };
-  return { dom, pdf, handle, showOnly, reports, firstPage: () => firstPage };
+  return { dom, pdf, handle, showOnly, reports, decorated, firstPage: () => firstPage };
 }
 
 describe('start (the page loop)', () => {
@@ -225,6 +226,55 @@ describe('start (the page loop)', () => {
     expect(r.reports).toEqual(['fail:Error']);
     expect(r.pdf.heldImages.size).toBe(0);
     expect(r.dom.liveCanvases()).toHaveLength(1); // page 1 only
+  });
+
+  it('gives every placeholder its height as a padding percentage (no aspect-ratio dependency)', async () => {
+    const r = startReader(3);
+    await r.handle;
+    const slots = r.dom.container.children as FakeEl[];
+    for (const el of slots) {
+      expect(parseFloat(el.style.paddingTop ?? '')).toBeCloseTo((A4.height / A4.width) * 100, 3);
+      expect(el.style.aspectRatio).toBeUndefined();
+    }
+  });
+
+  it('burns the watermark into every page it draws, including redraws', async () => {
+    const r = startReader(10);
+    await r.handle;
+    for (let top = 1; top <= 9; top++) await r.showOnly([top, top + 1]);
+    await r.showOnly([1, 2]);
+    const renders = r.pdf.log.filter((l) => l.startsWith('render:')).length;
+    expect(r.decorated).toHaveLength(renders);
+  });
+
+  it('redraws the visible pages at the new width after a rotation, dropping the old canvases', async () => {
+    const r = startReader(8);
+    const h = (await r.handle) as unknown as { relayout: (w: number) => void };
+    await r.showOnly([1, 2]);
+    const before = r.dom.liveCanvases().map((c) => c.width);
+    expect(before.every((w) => w === 1200)).toBe(true); // 800 CSS px at 1.5x
+
+    h.relayout(1333); // landscape
+    await settleAll();
+    const after = r.dom.liveCanvases();
+    expect(after).toHaveLength(2);
+    // Wider, but held to the canvas area cap.
+    for (const c of after) {
+      expect(c.width).toBeGreaterThan(1200);
+      expect(c.width * c.height).toBeLessThanOrEqual(PDF_MAX_CANVAS_PIXELS + c.width + c.height);
+    }
+    expect(r.pdf.heldImages.size).toBe(0);
+  });
+
+  it('discards a page that was still drawing at the old width when the screen rotated', async () => {
+    const r = startReader(4);
+    const h = (await r.handle) as unknown as { relayout: (w: number) => void };
+    r.showOnly([1]); // not awaited: page 1 is mid-render
+    h.relayout(400);
+    await settleAll();
+    const live = r.dom.liveCanvases();
+    expect(live).toHaveLength(1);
+    expect(live[0]!.width).toBe(600); // 400 CSS px at 1.5x, not the old 1200
   });
 
   it('stop() frees every canvas', async () => {

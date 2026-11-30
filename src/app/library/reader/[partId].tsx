@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
 import { Spinner } from '@/components/ui/Spinner';
@@ -14,6 +15,7 @@ import { useOpenDocument } from '@/features/library/hooks';
 import { buildPdfHtml } from '@/features/library/pdf-html';
 import { identityFromPayload } from '@/features/library/pdf-watermark';
 import { usePdfWatermarkImage } from '@/features/library/use-pdf-watermark-image';
+import { useRendererRecovery } from '@/features/library/use-renderer-recovery';
 import { Watermark } from '@/features/video/components/Watermark';
 import { useProtectedScreen } from '@/hooks/use-content-protection';
 import { useTranslation } from '@/hooks/use-translation';
@@ -78,6 +80,15 @@ export default function LibraryReaderScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partId]);
 
+  // A renderer killed for memory leaves a blank view; see use-renderer-recovery.
+  // Recovery needs a fresh grant, which for the Library is a new open request.
+  const recovery = useRendererRecovery({
+    reissue: () => {
+      if (partId) open.mutate(partId);
+    },
+    onGone: (info) => log.warn('pdf renderer gone', { partId, ...info }),
+  });
+
   if (!capabilities.supportsSecureSurface || blockReason) {
     return (
       <SafeAreaView className="flex-1 bg-background">
@@ -126,6 +137,21 @@ export default function LibraryReaderScreen() {
 
   const ticket = open.data;
 
+  if (recovery.lost) {
+    return (
+      <SafeAreaView className="flex-1 bg-background">
+        <AppBar title={ticket.title} onBack={close} />
+        <View className="flex-1 items-center justify-center px-8">
+          <Icon name="error" size={34} />
+          <Text variant="caption" tone="muted" className="mb-4 mt-2 text-center">
+            {t('library.readerFailed')}
+          </Text>
+          <Button label={t('common.retry')} onPress={recovery.retry} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const origin = new URL(ticket.url).origin;
 
   return (
@@ -135,6 +161,7 @@ export default function LibraryReaderScreen() {
       <SecureContentView enabled={SCREEN_CAPTURE_PROTECTION_ENABLED} style={{ flex: 1 }}>
         <View className="flex-1">
           <WebView
+            key={recovery.key}
             source={{ html: pdfHtml ?? '', baseUrl: origin }}
             style={{ flex: 1, backgroundColor: 'transparent' }}
             originWhitelist={[origin]}
@@ -160,6 +187,8 @@ export default function LibraryReaderScreen() {
               if (msg.startsWith('fail:')) log.warn('pdf render failed', { reason: msg.slice(5) });
               else log.info('pdf rendered', { pages: msg.slice(3) });
             }}
+            onRenderProcessGone={recovery.onRenderProcessGone}
+            onContentProcessDidTerminate={recovery.onContentProcessDidTerminate}
             onShouldStartLoadWithRequest={(req) =>
               req.url === 'about:blank' || req.url.startsWith(origin)
             }

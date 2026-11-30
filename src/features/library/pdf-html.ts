@@ -92,8 +92,8 @@ export function buildPdfHtml(
 <style>
   html, body { margin:0; padding:0; background:#0b0b0d; }
   #pages { padding: 8px 0 24px; }
-  .page { width:100%; margin:0 auto 10px; background:#fff; }
-  canvas { display:block; width:100%; height:100%; }
+  .page { position:relative; width:100%; height:0; margin:0 auto 10px; background:#fff; }
+  .page canvas { position:absolute; top:0; left:0; display:block; width:100%; height:100%; }
   #status {
     color:#e7e7ea; font:15px -apple-system, Roboto, sans-serif;
     padding:32px 24px; text-align:center; line-height:1.6;
@@ -156,6 +156,17 @@ ${PDF_PAGE_LOOP_SCRIPT}
     // Pages are drawn lazily, one at a time, and released as soon as they are
     // finished; see pdf-page-loop.ts for why drawing them all up front killed
     // the WebView on 600 dpi scans.
+    var watchers = [];
+    var shared = window.IntersectionObserver
+      ? new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            for (var j = 0; j < watchers.length; j++) {
+              if (watchers[j].el === entries[i].target) watchers[j].cb(entries[i].isIntersecting);
+            }
+          }
+        }, { rootMargin: '${PDF_NEAR_MARGIN}' })
+      : null;
+
     return __swPages.start({
       doc: doc,
       document: document,
@@ -168,10 +179,9 @@ ${PDF_PAGE_LOOP_SCRIPT}
       maxPixels: ${PDF_MAX_CANVAS_PIXELS},
       viewportCenter: function () { return window.scrollY + window.innerHeight / 2; },
       observe: function (el, onChange) {
-        if (!window.IntersectionObserver) { onChange(true); return; }
-        new IntersectionObserver(function (entries) {
-          for (var i = 0; i < entries.length; i++) onChange(entries[i].isIntersecting);
-        }, { rootMargin: '${PDF_NEAR_MARGIN}' }).observe(el);
+        if (!shared) { onChange(true); return; }
+        watchers.push({ el: el, cb: onChange });
+        shared.observe(el);
       },
       decorate: function (ctx, w, h, pixelRatio) {
         // Into the page's own pixels: the marks scroll and zoom with it.
@@ -185,6 +195,15 @@ ${PDF_PAGE_LOOP_SCRIPT}
         status.textContent = '';
         report('ok:' + doc.numPages);
       },
+    }).then(function (reader) {
+      // Rotation: draw the visible pages again at the new width.
+      var timer = null;
+      window.addEventListener('resize', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { reader.relayout(pages.clientWidth || window.innerWidth); }, 200);
+      });
+      // Leaving the reader: give every canvas back at once.
+      window.addEventListener('pagehide', function () { reader.stop(); });
     });
   }).catch(function (e) { fail(String((e && (e.name || e.message)) || e)); });
 })();
