@@ -27,6 +27,8 @@ Provision `GOOGLE_SERVICES_JSON` as an EAS **file** variable containing the Fire
 
 ## Version and build
 
+The read-only EAS production lookup returned **Android versionCode 12** during this handoff. The profile supplied the production API URL, and EAS listed the required public support and legal variables and the `GOOGLE_SERVICES_JSON` file variable. The signed-in Play Console maximum, upload certificate and FCM delivery remain release-engineer checks.
+
 1. In the correct Play Console application, inspect App Bundle Explorer and all release tracks, including testing and drafts. Record the highest version code already used. **12 is the last reported published code. The maximum used code still needs a Console check.**
 2. Run `eas build:version:get --platform android --profile production` under the project owner's EAS account. The production profile uses remote versioning with automatic increment. If the counter is missing or lower than the Play maximum, the authorized release engineer should run `eas build:version:set --platform android --profile production` and enter that maximum as the current counter. Preserve any higher EAS counter. The next build increments from that baseline. For example, a confirmed maximum and counter of 12 yields 13. Keep the checked-in Android fallback of 1, app version 1.0.0 and iOS build number 1 intact. [Expo version management](https://docs.expo.dev/build-reference/app-versions/)
 3. After Android QA sign-off, the release engineer runs the established Android-only command with the project's EAS CLI (16 or later).
