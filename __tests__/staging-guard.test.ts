@@ -6,8 +6,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import ar from '../src/i18n/locales/ar.json';
-import en from '../src/i18n/locales/en.json';
 import {
   PRODUCTION_API_HOSTS,
   STAGING_ACK_VALUE,
@@ -15,6 +13,8 @@ import {
   stagingBuildProblems,
   stagingTargetsProduction,
 } from '../src/config/staging-guard';
+import ar from '../src/i18n/locales/ar.json';
+import en from '../src/i18n/locales/en.json';
 
 const PROD_API = 'https://student-backend-814y.onrender.com/api/v1';
 

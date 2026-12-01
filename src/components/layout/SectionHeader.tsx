@@ -3,8 +3,8 @@ import { Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
-import { forwardChevron } from '@/i18n/direction';
 import { useTheme } from '@/hooks/use-theme';
+import { forwardChevron } from '@/i18n/direction';
 import { useLanguageStore } from '@/store/language-store';
 
 export interface SectionHeaderProps {

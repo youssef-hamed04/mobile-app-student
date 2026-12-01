@@ -1,13 +1,14 @@
 import '@/theme/global.css';
 
-import { QueryClientProvider } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Cairo_400Regular, Cairo_600SemiBold } from '@expo-google-fonts/cairo';
 import { Inter_400Regular, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { QueryClientProvider, useIsRestoring } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as React from 'react';
+import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -18,10 +19,11 @@ import { StagingBanner } from '@/components/feedback/StagingBanner';
 import { ToastHost } from '@/components/feedback/ToastHost';
 import { env } from '@/config/env';
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
+import { refreshActivationReturn } from '@/features/enrollment/activation-return';
 import { initI18n } from '@/i18n';
 import { contentProtection } from '@/services/content-protection';
-import { createLogger } from '@/services/logger';
 import { kv, KvKeys } from '@/services/kv';
+import { createLogger } from '@/services/logger';
 import {
   addNotificationResponseListener,
   getInitialNotificationResponse,
@@ -118,6 +120,17 @@ function QueryProviders({ children }: { children: React.ReactNode }) {
 
 function RootNavigator() {
   const { status } = useAuth();
+  const restoring = useIsRestoring();
+  React.useEffect(() => {
+    if (status !== 'authenticated' || restoring) return;
+    let active = true;
+    const onReturn = (url: string | null) => {
+      if (active) refreshActivationReturn(queryClient, url);
+    };
+    const listener = Linking.addEventListener('url', ({ url }) => onReturn(url));
+    void Linking.getInitialURL().then(onReturn).catch(() => undefined);
+    return () => { active = false; listener.remove(); };
+  }, [status, restoring]);
 
   // Everything outside index/(auth)/+not-found requires a session. A deep
   // link or a notification tap that lands on a protected route while signed

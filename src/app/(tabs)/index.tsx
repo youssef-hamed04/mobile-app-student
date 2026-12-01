@@ -41,11 +41,33 @@ export default function HomeScreen() {
     return t(key, { name: user?.fullName.split(' ')[0] ?? '' });
   }, [t, user?.fullName]);
 
-  if (feed.isLoading) return <HomeSkeleton greeting={greeting} />;
+  const libraryEntry = releaseFeatures.library ? (
+    <View className="mb-6 px-4">
+      <Card onPress={() => router.push('/library')}>
+        <CardBody className="flex-row items-center gap-3">
+          <Icon name="document" size={22} />
+          <View className="flex-1 gap-0.5">
+            <Text variant="label">{t('library.title')}</Text>
+            <Text variant="caption" tone="muted">
+              {t(
+                releaseFeatures.digitalPurchases
+                  ? 'library.browseSubtitle'
+                  : 'release.libraryBrowseSubtitle'
+              )}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={18} mirror />
+        </CardBody>
+      </Card>
+    </View>
+  ) : null;
+
+  if (feed.isLoading) return <HomeSkeleton greeting={greeting} libraryEntry={libraryEntry} />;
 
   if (feed.isError) {
     return (
       <Screen>
+        {libraryEntry}
         <ErrorState error={feed.error} onRetry={() => void feed.refetch()} />
       </Screen>
     );
@@ -92,26 +114,7 @@ export default function HomeScreen() {
         destinations, and this is somewhere students go deliberately rather
         than switch to mid-task.
       */}
-      {releaseFeatures.library ? (
-        <View className="mb-6 px-4">
-          <Card onPress={() => router.push('/library')}>
-            <CardBody className="flex-row items-center gap-3">
-              <Icon name="document" size={22} />
-              <View className="flex-1 gap-0.5">
-                <Text variant="label">{t('library.title')}</Text>
-                <Text variant="caption" tone="muted">
-                  {t(
-                    releaseFeatures.digitalPurchases
-                      ? 'library.browseSubtitle'
-                      : 'release.libraryBrowseSubtitle'
-                  )}
-                </Text>
-              </View>
-              <Icon name="chevron-right" size={18} mirror />
-            </CardBody>
-          </Card>
-        </View>
-      ) : null}
+      {libraryEntry}
 
       {data ? (
         <View className="mb-6 mt-3 flex-row gap-2 px-4">
@@ -276,13 +279,14 @@ function Stat({
   );
 }
 
-function HomeSkeleton({ greeting }: { greeting: string }) {
+function HomeSkeleton({ greeting, libraryEntry }: { greeting: string; libraryEntry: React.ReactNode }) {
   return (
     <Screen padded={false}>
       <View className="px-4 pt-2">
         <Text variant="h2">{greeting}</Text>
       </View>
 
+      {libraryEntry}
       <AdBanner className="mb-6 mt-3" />
 
       <View className="mb-6 mt-4 flex-row gap-2 px-4">

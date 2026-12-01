@@ -74,7 +74,9 @@ export function usePlaybackTicket(
   const positionRef = React.useRef(0);
   const watchedDeltaRef = React.useRef(0);
   const ticketRef = React.useRef<PlaybackTicket | null>(null);
-  ticketRef.current = ticket;
+  React.useLayoutEffect(() => {
+    ticketRef.current = ticket;
+  }, [ticket]);
   /** The heartbeat on the wire, if any: beats never overlap (see `beat`). */
   const beatInFlightRef = React.useRef<Promise<void> | null>(null);
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -17,7 +17,9 @@ export function useDebouncedCallback<A extends unknown[]>(
 ) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(fn);
-  latest.current = fn;
+  useLayoutEffect(() => {
+    latest.current = fn;
+  }, [fn]);
 
   useEffect(
     () => () => {

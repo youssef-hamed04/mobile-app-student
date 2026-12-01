@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 import { createLogger } from './logger';
+
 
 const log = createLogger('secure-storage');
 
@@ -28,8 +30,6 @@ export const SecureKeys = {
 } as const;
 
 export type SecureKey = (typeof SecureKeys)[keyof typeof SecureKeys];
-
-import { Platform } from 'react-native';
 
 export async function secureGet(key: SecureKey): Promise<string | null> {
   if (Platform.OS === 'web') {

@@ -77,7 +77,7 @@ export default function EditProfileScreen() {
   if (!user) return null;
 
   return (
-    <Screen padded={false} edges={['top']} keyboardAvoiding>
+    <Screen padded={false} edges={['top']} scroll={false} keyboardAvoiding={false}>
       <AppBar title={t('profile.editProfile')} />
 
       <Screen hideNetworkBanner edges={[]} keyboardAvoiding contentClassName="pt-5">

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
-import { type Palette, palettes, type ThemeName } from '@/theme/palette';
 import { useThemeStore } from '@/store/theme-store';
+import { type Palette, palettes, type ThemeName } from '@/theme/palette';
 
 export interface ThemeValue {
   name: ThemeName;

@@ -11,6 +11,8 @@ import { usePlayerStore } from '@/store/player-store';
 import { brand } from '@/theme/palette';
 import { formatTimecode } from '@/utils/format';
 
+import type { SettingsPanel } from './PlayerSettingsSheet';
+
 export interface PlayerControlsProps {
   /**
    * `overlay`: the full chrome floating over the picture (fullscreen and
@@ -28,12 +30,13 @@ export interface PlayerControlsProps {
   fullscreen: boolean;
   visible: boolean;
   hasCaptions: boolean;
+  onScrubbing: (active: boolean) => void;
   onPlayPause: () => void;
   onSeek: (seconds: number) => void;
   onSeekBy: (delta: number) => void;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (panel: SettingsPanel) => void;
   onClose: () => void;
   title: string;
   subtitle?: string;
@@ -68,6 +71,7 @@ export function PlayerControls({
   fullscreen,
   visible,
   hasCaptions,
+  onScrubbing,
   onPlayPause,
   onSeek,
   onSeekBy,
@@ -98,7 +102,7 @@ export function PlayerControls({
       pointerEvents="box-none"
       style={{ flexDirection: 'row' }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 28 }}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 28 }}>
         <IconButton
           icon="back10"
           size={30}
@@ -151,7 +155,7 @@ export function PlayerControls({
       {/* ---- top bar --------------------------------------------------- */}
       <View
         className="absolute inset-x-0 top-0 flex-row items-start gap-2 bg-black/55 pb-6"
-        pointerEvents="auto"
+        pointerEvents="box-none"
         style={{
           paddingTop: 8 + insets.top,
           paddingLeft: 8 + insets.left,
@@ -166,7 +170,7 @@ export function PlayerControls({
           color="#FFFFFF"
         />
 
-        <View className="flex-1 pt-2.5">
+        <View pointerEvents="none" className="flex-1 pt-2.5">
           <Text variant="label" className="text-white" numberOfLines={1}>
             {title}
           </Text>
@@ -177,7 +181,7 @@ export function PlayerControls({
           ) : null}
         </View>
 
-        <View className="flex-row items-center gap-1 pt-1">
+        <View pointerEvents="none" className="flex-row items-center gap-1 pt-1">
           <View className="flex-row items-center gap-1 rounded-full bg-black/50 px-2 py-1">
             <Icon name="shield" size={12} color={brand.orange} />
             <Text variant="caption" className="text-white/80" style={{ fontSize: 10 }}>
@@ -193,7 +197,7 @@ export function PlayerControls({
       {/* ---- bottom bar ------------------------------------------------ */}
       <View
         className="absolute inset-x-0 bottom-0 gap-1 bg-black/55 pt-8"
-        pointerEvents="auto"
+        pointerEvents="box-none"
         // The timeline block is explicitly LTR so the scrubber and its labels
         // keep media-time orientation in Arabic.
         style={{
@@ -203,7 +207,7 @@ export function PlayerControls({
           paddingRight: 12 + insets.right,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text variant="caption" className="text-white" forceLatin style={{ minWidth: 44 }}>
             {formatTimecode(shown)}
           </Text>
@@ -224,11 +228,13 @@ export function PlayerControls({
               text: `${formatTimecode(shown)} / ${formatTimecode(safeDuration)}`,
             }}
             onSlidingStart={(v) => {
+              onScrubbing(true);
               setScrubbing(true);
               setScrubValue(v);
             }}
             onValueChange={(v) => scrubbing && setScrubValue(v)}
             onSlidingComplete={(v) => {
+              onScrubbing(false);
               setScrubbing(false);
               onSeek(v);
             }}
@@ -244,7 +250,7 @@ export function PlayerControls({
           </Text>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconButton
             icon={muted ? 'volumeMute' : 'volume'}
             size={20}
@@ -256,7 +262,7 @@ export function PlayerControls({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('player.speed')}
-            onPress={onOpenSettings}
+            onPress={() => onOpenSettings('speed')}
             hitSlop={8}
             className="rounded-full bg-white/15 px-2.5 py-1"
           >
@@ -269,7 +275,7 @@ export function PlayerControls({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('player.quality')}
-              onPress={onOpenSettings}
+              onPress={() => onOpenSettings('quality')}
               hitSlop={8}
               className="ml-2 rounded-full bg-white/15 px-2.5 py-1"
             >
@@ -279,14 +285,14 @@ export function PlayerControls({
             </Pressable>
           ) : null}
 
-          <View style={{ flex: 1 }} />
+          <View pointerEvents="none" style={{ flex: 1 }} />
 
           {hasCaptions ? (
             <IconButton
               icon="captions"
               size={20}
               accessibilityLabel={t('player.captions')}
-              onPress={onOpenSettings}
+              onPress={() => onOpenSettings('captions')}
               color="#FFFFFF"
             />
           ) : null}
@@ -295,7 +301,7 @@ export function PlayerControls({
             icon="settings"
             size={20}
             accessibilityLabel={t('player.settings')}
-            onPress={onOpenSettings}
+            onPress={() => onOpenSettings('root')}
             color="#FFFFFF"
           />
 

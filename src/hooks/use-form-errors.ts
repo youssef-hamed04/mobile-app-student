@@ -1,6 +1,6 @@
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 
-import { ApiError, asApiError } from '@/api/errors';
+import { type ApiError, asApiError } from '@/api/errors';
 
 import { useTranslation } from './use-translation';
 

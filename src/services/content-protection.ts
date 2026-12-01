@@ -1,3 +1,10 @@
+import type { EventSubscription } from 'expo-modules-core';
+import { Platform } from 'react-native';
+
+import { api } from '@/api/client';
+import { Endpoints } from '@/api/endpoints';
+import { isDev } from '@/config/env';
+import { SCREEN_CAPTURE_PROTECTION_ENABLED } from '@/constants';
 import {
   addExternalDisplayListener,
   addScreenCaptureListener,
@@ -10,13 +17,6 @@ import {
   startDetection,
   stopDetection,
 } from '@modules/content-protection';
-import type { EventSubscription } from 'expo-modules-core';
-import { Platform } from 'react-native';
-
-import { api } from '@/api/client';
-import { Endpoints } from '@/api/endpoints';
-import { isDev } from '@/config/env';
-import { SCREEN_CAPTURE_PROTECTION_ENABLED } from '@/constants';
 
 import { createLogger } from './logger';
 

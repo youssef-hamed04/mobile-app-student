@@ -126,6 +126,7 @@ export default function LibraryScreen() {
         <ErrorState error={active.error} onRetry={() => void active.refetch()} />
       ) : tab === 'browse' ? (
         <FlashList
+          keyboardShouldPersistTaps="handled"
           data={browse.data?.items ?? []}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
@@ -169,6 +170,7 @@ export default function LibraryScreen() {
         />
       ) : (
         <FlashList
+          keyboardShouldPersistTaps="handled"
           data={mine.data?.items ?? []}
           keyExtractor={(item) => item.entitlementId}
           renderItem={({ item }) => (

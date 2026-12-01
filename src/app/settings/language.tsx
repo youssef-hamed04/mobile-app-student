@@ -3,13 +3,13 @@ import * as React from 'react';
 import { Alert } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { Icon } from '@/components/ui/Icon';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
-import { changeLanguage } from '@/i18n';
-import { useTranslation } from '@/hooks/use-translation';
-import { type Language, SUPPORTED_LANGUAGES, useLanguageStore } from '@/store/language-store';
-import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/use-theme';
+import { useTranslation } from '@/hooks/use-translation';
+import { changeLanguage } from '@/i18n';
+import { type Language, SUPPORTED_LANGUAGES, useLanguageStore } from '@/store/language-store';
 
 const LABELS: Record<Language, { native: string; english: string }> = {
   en: { native: 'English', english: 'English' },

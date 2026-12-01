@@ -4,8 +4,8 @@ import { View } from 'react-native';
 
 import { IconButton } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
-import { backChevron } from '@/i18n/direction';
 import { useTranslation } from '@/hooks/use-translation';
+import { backChevron } from '@/i18n/direction';
 import { useLanguageStore } from '@/store/language-store';
 import { palettes } from '@/theme/palette';
 import { cn } from '@/utils/cn';

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as React from 'react';
+import type { ColorValue } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguageStore } from '@/store/language-store';
@@ -122,7 +123,7 @@ const NEVER_MIRROR = new Set<IconName>(['forward10', 'back10']);
 export interface IconProps {
   name: IconName;
   size?: number;
-  color?: string;
+  color?: ColorValue;
   /** Opt in to RTL mirroring for directional glyphs. */
   mirror?: boolean;
   className?: string;

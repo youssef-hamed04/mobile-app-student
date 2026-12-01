@@ -1,10 +1,10 @@
 import * as React from 'react';
 import { View } from 'react-native';
 
-import { ApiError, asApiError } from '@/api/errors';
+import { type ApiError, asApiError } from '@/api/errors';
+import { isDev } from '@/config/env';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { isDev } from '@/config/env';
 import { brand } from '@/theme/palette';
 import { cn } from '@/utils/cn';
 

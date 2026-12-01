@@ -1,5 +1,3 @@
-import { env } from './env';
-
 /**
  * What the Student Center mobile apps may do.
  *
@@ -12,11 +10,8 @@ import { env } from './env';
  * admin clients' sake, but they are unreachable here: the four commercial
  * flags are constants, not configuration, and no platform is exempt.
  *
- * `library` is the one feature that remains a release switch: it is content
- * (reading authorized materials), so it is on in the store profiles and
- * controlled by EXPO_PUBLIC_ENABLE_LIBRARY only to hold a release back if the
- * reader needs work on a platform. Even with the library on, its purchase
- * surfaces follow the commercial flags below and are therefore never shown.
+ * The Library is available on both platforms. Its API resolves eligibility
+ * and ownership for the signed-in student.
  *
  * Do not turn any of these on with an EAS Update. That changes what a reviewed
  * store release does without review.
@@ -56,7 +51,7 @@ export function resolveReleaseFeatures(
   };
 }
 
-export const releaseFeatures = resolveReleaseFeatures('any', env.features);
+export const releaseFeatures = resolveReleaseFeatures('any', { library: true });
 
 /**
  * The first path segment of a route, however it arrived: `/wallet/`,

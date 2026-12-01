@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, Tabs } from 'expo-router';
 import * as React from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '@/api/client';
@@ -83,23 +83,25 @@ export default function TabsLayout() {
 
   const icon =
     (name: TabName) =>
-    ({ focused, color }: { focused: boolean; color: any }) => (
-      <View>
-        <Icon
-          name={focused ? ICONS[name].active : ICONS[name].inactive}
-          size={23}
-          color={color}
-        />
-        {name === 'notifications' && unreadCount > 0 ? (
-          <View className="absolute -end-2 -top-1">
-            <CountBadge
-              count={unreadCount}
-              label={t('a11y.unreadBadge', { count: unreadCount })}
-            />
-          </View>
-        ) : null}
-      </View>
-    );
+    function TabIcon({ focused, color }: { focused: boolean; color: ColorValue }) {
+      return (
+        <View>
+          <Icon
+            name={focused ? ICONS[name].active : ICONS[name].inactive}
+            size={23}
+            color={color}
+          />
+          {name === 'notifications' && unreadCount > 0 ? (
+            <View className="absolute -end-2 -top-1">
+              <CountBadge
+                count={unreadCount}
+                label={t('a11y.unreadBadge', { count: unreadCount })}
+              />
+            </View>
+          ) : null}
+        </View>
+      );
+    };
 
   return (
     <Tabs

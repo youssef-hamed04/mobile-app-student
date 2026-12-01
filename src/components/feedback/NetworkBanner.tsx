@@ -2,8 +2,8 @@ import * as React from 'react';
 import { View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 
-import { useTheme } from '@/hooks/use-theme';
 import { useNetwork } from '@/hooks/use-network';
+import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 
 import { Icon } from '../ui/Icon';

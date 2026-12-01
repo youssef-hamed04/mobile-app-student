@@ -10,8 +10,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { MIN_TOUCH_TARGET } from '@/theme/tokens';
 import type { LessonSummary } from '@/types/domain';
-import { formatDuration, formatTimecode } from '@/utils/format';
 import { cn } from '@/utils/cn';
+import { formatDuration, formatTimecode } from '@/utils/format';
 
 export interface LessonRowProps {
   lesson: LessonSummary;

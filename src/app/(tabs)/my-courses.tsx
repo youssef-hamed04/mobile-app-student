@@ -32,9 +32,9 @@ export default function MyCoursesScreen() {
   const [tab, setTab] = React.useState<Tab>('active');
 
   const query = useMyCourses();
-  const all = query.data?.items ?? [];
 
   const filtered = React.useMemo(() => {
+    const all = query.data?.items ?? [];
     if (tab === 'active') {
       return all.filter(
         (c) => c.access.state === 'ACTIVE' && (c.progress?.percent ?? 0) < 100
@@ -49,7 +49,7 @@ export default function MyCoursesScreen() {
         c.access.state === 'ARCHIVED' ||
         c.access.state === 'REVOKED'
     );
-  }, [all, tab]);
+  }, [query.data?.items, tab]);
 
   const renderItem = React.useCallback(
     ({ item }: { item: CourseSummary }) => <CourseCard course={item} />,

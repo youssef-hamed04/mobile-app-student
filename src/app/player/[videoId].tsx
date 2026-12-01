@@ -6,8 +6,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/Spinner';
 import { useLessonByVideo, useMarkLessonComplete } from '@/features/lessons/hooks';
 import { ProtectedVideoPlayer } from '@/features/video/ProtectedVideoPlayer';
-import { usePlayerStore } from '@/store/player-store';
 import { useTranslation } from '@/hooks/use-translation';
+import { usePlayerStore } from '@/store/player-store';
 
 /**
  * Fullscreen protected playback route.

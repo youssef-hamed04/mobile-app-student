@@ -2,11 +2,11 @@ import { reloadAppAsync } from 'expo';
 import * as React from 'react';
 import { Alert, Pressable } from 'react-native';
 
-import { Text } from '@/components/ui/Text';
 import { Icon } from '@/components/ui/Icon';
-import { changeLanguage } from '@/i18n';
-import { useTranslation } from '@/hooks/use-translation';
+import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/hooks/use-theme';
+import { useTranslation } from '@/hooks/use-translation';
+import { changeLanguage } from '@/i18n';
 
 /**
  * Compact AR ⇄ EN switch for the auth screens.
