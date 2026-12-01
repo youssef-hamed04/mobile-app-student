@@ -1,6 +1,6 @@
 import { isApiError, toApiError } from '@/api/errors';
-import en from '@/i18n/locales/en.json';
 import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
 
 /**
  * The error `code` is a contract between the backend and the UI: every screen
@@ -69,7 +69,8 @@ describe('error message coverage', () => {
   });
 
   it.each(codes)('%s has a non-technical English message', (code) => {
-    const message = (en.errors as any)[code]!;
+    const message = (en.errors as Record<string, unknown>)[code];
+    if (typeof message !== 'string') throw new Error(`Missing English message for ${code}`);
     expect(message.length).toBeGreaterThan(10);
     // Student-facing copy must not leak jargon.
     expect(message).not.toMatch(/\b(null|undefined|stack|exception|HTTP \d)\b/i);

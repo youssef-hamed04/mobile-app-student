@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 export function useAppState(): AppStateStatus {
@@ -15,7 +15,9 @@ export function useAppState(): AppStateStatus {
 /** Fires when the app comes back to the foreground. */
 export function useOnForeground(fn: () => void) {
   const cb = useRef(fn);
-  cb.current = fn;
+  useLayoutEffect(() => {
+    cb.current = fn;
+  }, [fn]);
 
   useEffect(() => {
     let previous = AppState.currentState;

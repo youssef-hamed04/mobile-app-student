@@ -2,8 +2,8 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { useTranslation } from '@/hooks/use-translation';
-import { clamp } from '@/utils/guards';
 import { cn } from '@/utils/cn';
+import { clamp } from '@/utils/guards';
 
 import { Text } from './Text';
 

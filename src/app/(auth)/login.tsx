@@ -5,6 +5,8 @@ import { Controller, useForm } from 'react-hook-form';
 import { View } from 'react-native';
 
 import { asApiError, type ApiError } from '@/api/errors';
+import { BrandMark } from '@/components/layout/BrandMark';
+import { LanguageToggle } from '@/components/layout/LanguageToggle';
 import { Button } from '@/components/ui/Button';
 import { InlineError } from '@/components/ui/ErrorState';
 import { Input, PasswordInput } from '@/components/ui/Input';
@@ -15,8 +17,6 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { type LoginInput, loginSchema } from '@/features/auth/schemas';
 import { useFormErrors, messageParams } from '@/hooks/use-form-errors';
 import { useTranslation } from '@/hooks/use-translation';
-import { BrandMark } from '@/components/layout/BrandMark';
-import { LanguageToggle } from '@/components/layout/LanguageToggle';
 
 export default function LoginScreen() {
   const { t } = useTranslation();

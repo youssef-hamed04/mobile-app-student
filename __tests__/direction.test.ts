@@ -1,3 +1,4 @@
+import { ICONS } from '@/components/ui/Icon';
 import {
   backChevron,
   bidiIsolate,
@@ -5,7 +6,6 @@ import {
   forwardChevron,
 } from '@/i18n/direction';
 import { isRTLLanguage, RTL_LANGUAGES, SUPPORTED_LANGUAGES } from '@/store/language-store';
-import { ICONS } from '@/components/ui/Icon';
 
 describe('language configuration', () => {
   it('ships both required languages', () => {

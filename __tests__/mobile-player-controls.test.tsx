@@ -33,6 +33,9 @@ it('keeps controls visible during settings, seeking, held touches and paused pla
       act(() => jest.advanceTimersByTime(CONTROLS_HIDE_DELAY_MS + 1));
     expire();
     expect(hook.result.current.visible).toBe(false);
+    hook.rerender({ playing: false, settings: false, scrubbing: false });
+    expect(hook.result.current.visible).toBe(true);
+    hook.rerender({ playing: true, settings: false, scrubbing: false });
     act(() => hook.result.current.toggle());
     act(() => hook.result.current.cancel());
     expire();

@@ -1,6 +1,5 @@
 import { Endpoints } from '@/api/endpoints';
 import { toApiError } from '@/api/errors';
-
 import type { AcademicSelectionScope } from '@/features/auth/api';
 
 /**

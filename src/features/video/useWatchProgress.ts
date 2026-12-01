@@ -67,7 +67,7 @@ export function useWatchProgress(
   const lastTickRef = React.useRef<number | null>(null);
   const lastFlushAtRef = React.useRef(0);
   const lastFlushPositionRef = React.useRef(0);
-  const durationRef = React.useRef(0);
+  const [progress, setProgress] = React.useState({ duration: 0, position: 0 });
   const pendingWatchedRef = React.useRef(0);
 
   const [contiguousWatched, setContiguousWatched] = React.useState(0);
@@ -158,7 +158,7 @@ export function useWatchProgress(
 
   const onTick = React.useCallback(
     (positionSeconds: number, durationSeconds: number) => {
-      durationRef.current = durationSeconds;
+      setProgress({ duration: durationSeconds, position: positionSeconds });
 
       const previous = lastTickRef.current;
       lastTickRef.current = positionSeconds;
@@ -196,11 +196,11 @@ export function useWatchProgress(
     [flush]
   );
 
-  const duration = durationRef.current || 1;
+  const duration = progress.duration || 1;
 
   const completionPercent = rule?.requireContiguous
     ? Math.min(100, Math.round((contiguousWatched / duration) * 100))
-    : Math.min(100, Math.round(((lastTickRef.current ?? 0) / duration) * 100));
+    : Math.min(100, Math.round((progress.position / duration) * 100));
 
   const required =
     rule?.type === 'WATCH_FULL' ? 99 : rule?.type === 'MANUAL' ? 101 : (rule?.threshold ?? 90);

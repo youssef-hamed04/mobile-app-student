@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
@@ -12,7 +13,6 @@ import {
   type QualityLevel,
   usePlayerStore,
 } from '@/store/player-store';
-import { View } from 'react-native';
 
 export default function PlaybackSettingsScreen() {
   const { t } = useTranslation();

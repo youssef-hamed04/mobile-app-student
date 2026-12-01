@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useRouter } from 'expo-router';
 import * as React from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { View } from 'react-native';
 
 import { type ApiError, asApiError } from '@/api/errors';
@@ -93,10 +93,11 @@ export default function RegisterScreen() {
     mode: 'onChange',
   });
 
-  const universityId = academicForm.watch('universityId');
-  const facultyId = academicForm.watch('facultyId');
-  const departmentId = academicForm.watch('departmentId');
-  const password = accountForm.watch('password');
+  const [universityId, facultyId, departmentId] = useWatch({
+    control: academicForm.control,
+    name: ['universityId', 'facultyId', 'departmentId'],
+  });
+  const password = useWatch({ control: accountForm.control, name: 'password' });
 
   const universities = useUniversities();
   const faculties = useFaculties(universityId || null);

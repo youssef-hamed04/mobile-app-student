@@ -3,8 +3,8 @@ import * as React from 'react';
 
 import { onSessionEnded, resetRefreshCooldown } from '@/api/client';
 import { ApiError } from '@/api/errors';
-import { qk } from '@/api/query-keys';
 import { resetQueryCache } from '@/api/query-client';
+import { qk } from '@/api/query-keys';
 import {
   clearTokens,
   hydrateTokens,

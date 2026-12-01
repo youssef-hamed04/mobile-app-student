@@ -31,5 +31,5 @@ export function usePlayerControls(
     setVisible((value) => !value);
     schedule();
   };
-  return { visible, reveal, toggle, cancel, schedule };
+  return { visible: visible || !playing || settingsOpen || scrubbing, reveal, toggle, cancel, schedule };
 }

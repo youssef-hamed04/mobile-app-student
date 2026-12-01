@@ -1,9 +1,9 @@
 import '@/theme/global.css';
 
-import { QueryClientProvider, useIsRestoring } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Cairo_400Regular, Cairo_600SemiBold } from '@expo-google-fonts/cairo';
 import { Inter_400Regular, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { QueryClientProvider, useIsRestoring } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -22,8 +22,8 @@ import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
 import { refreshActivationReturn } from '@/features/enrollment/activation-return';
 import { initI18n } from '@/i18n';
 import { contentProtection } from '@/services/content-protection';
-import { createLogger } from '@/services/logger';
 import { kv, KvKeys } from '@/services/kv';
+import { createLogger } from '@/services/logger';
 import {
   addNotificationResponseListener,
   getInitialNotificationResponse,

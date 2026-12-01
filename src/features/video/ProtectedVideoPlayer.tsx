@@ -260,7 +260,9 @@ export function ProtectedVideoPlayer({
   });
 
   const playerRef = React.useRef(player);
-  playerRef.current = player;
+  React.useLayoutEffect(() => {
+    playerRef.current = player;
+  }, [player]);
   /** A standby being primed for a rotation, so it can be released on unmount or cancel. */
   const standbyRef = React.useRef<VideoPlayer | null>(null);
   /**

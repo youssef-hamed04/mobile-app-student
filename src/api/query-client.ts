@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { QueryClient, focusManager, onlineManager } from '@tanstack/react-query';
 import { AppState, type AppStateStatus } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
 
 import { env } from '@/config/env';
 
-import { ApiError, isApiError } from './errors';
+import { type ApiError, isApiError } from './errors';
 
 /**
  * Never retry an error the backend already decided on (403 device, 402

@@ -1,4 +1,3 @@
-import { capabilities } from '@modules/content-protection';
 import * as React from 'react';
 import { View } from 'react-native';
 
@@ -13,6 +12,7 @@ import { useProtectionState } from '@/hooks/use-content-protection';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { support } from '@/services/support';
+import { capabilities } from '@modules/content-protection';
 
 /**
  * Privacy and security.

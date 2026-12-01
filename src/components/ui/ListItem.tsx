@@ -2,8 +2,8 @@ import * as React from 'react';
 import { Pressable, Switch, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
-import { useLanguageStore } from '@/store/language-store';
 import { forwardChevron } from '@/i18n/direction';
+import { useLanguageStore } from '@/store/language-store';
 import { MIN_TOUCH_TARGET } from '@/theme/tokens';
 import { cn } from '@/utils/cn';
 
