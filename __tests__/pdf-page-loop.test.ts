@@ -210,6 +210,16 @@ describe('start (the page loop)', () => {
     expect(freed.every((c) => c.parentNode === null)).toBe(true);
   });
 
+  it('caps live canvases even when every page is near', async () => {
+    const r = startReader(22);
+    await r.handle;
+    await r.showOnly(Array.from({ length: 22 }, (_, i) => i + 1));
+    expect(r.dom.liveCanvases()).toHaveLength(PDF_MAX_LIVE_PAGES);
+    await r.showOnly([18, 19, 20, 21, 22]);
+    expect(r.pdf.log).toContain('render:18');
+    expect(r.dom.liveCanvases()).toHaveLength(PDF_MAX_LIVE_PAGES);
+  });
+
   it('draws a page again when the reader scrolls back to it', async () => {
     const r = startReader(10);
     await r.handle;
