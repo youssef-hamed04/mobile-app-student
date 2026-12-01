@@ -196,6 +196,13 @@ ${PDF_PAGE_LOOP_SCRIPT}
         report('ok:' + doc.numPages);
       },
     }).then(function (reader) {
+      // Scrolling can change the closest page without crossing the observer margin.
+      var scrollPending = false;
+      window.addEventListener('scroll', function () {
+        if (scrollPending) return;
+        scrollPending = true;
+        window.requestAnimationFrame(function () { scrollPending = false; reader.refresh(); });
+      });
       // Rotation: draw the visible pages again at the new width.
       var timer = null;
       window.addEventListener('resize', function () {

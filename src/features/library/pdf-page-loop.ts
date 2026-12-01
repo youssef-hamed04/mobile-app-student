@@ -141,8 +141,16 @@ var __swPages = (function () {
 
     function pump() {
       if (busy || stopped) return;
-      var n = pickNext(near, drawn, anchor());
+      var center = anchor();
+      var wanted = near.slice().sort(function (a, b) {
+        return Math.abs(a - center) - Math.abs(b - center) || b - a;
+      }).slice(0, env.maxLive);
+      var n = pickNext(wanted, drawn, center);
       if (n === null) return;
+      if (drawn.length >= env.maxLive) {
+        var victims = pickEvictions(drawn, wanted, center, env.maxLive - 1);
+        if (victims.length) freePage(victims[0]);
+      }
       busy = true;
       drawPage(n).then(function () {
         busy = false;
@@ -209,6 +217,7 @@ var __swPages = (function () {
         })(n);
       }
       return {
+        refresh: pump,
         stop: function () {
           stopped = true;
           for (var p = drawn.length - 1; p >= 0; p--) freePage(drawn[p]);
