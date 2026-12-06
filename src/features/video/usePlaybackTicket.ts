@@ -24,6 +24,20 @@ const REISSUABLE_TERMINATIONS = new Set<string>([
   'CONCURRENT_STREAM_LIMIT',
 ]);
 
+/**
+ * The server's answer to a beat on a ticket it has already RELEASED: rotated
+ * (the beat near expiry hands out the next ticket and releases this one),
+ * released by the client, or ended by a sign-out. It is a message, not a code.
+ *
+ * The usual way to get here is a rotation whose answer was lost: the beat
+ * reached the server, which rotated, but the response never came back (the app
+ * went to the background, or the mobile network dropped). The client still
+ * holds the released id, and the grant it described is over. That is an
+ * expiry, so it gets the expiry's "reload" (a fresh ticket through every
+ * issuance check), not "you're not allowed to play this video".
+ */
+const SESSION_ALREADY_ENDED = 'Playback session already ended';
+
 export type TicketPhase =
   | 'idle'
   | 'authorizing'
@@ -222,10 +236,12 @@ export function usePlaybackTicket(
           // act on. Those keep their meaning (an expired grant is re-issued by
           // "reload"; a device problem says so) instead of collapsing into a
           // generic "not allowed".
-          if (REISSUABLE_TERMINATIONS.has(reason)) {
-            setError(
-              new ApiError({ code: reason as ApiErrorCode, status: 403, message: reason })
-            );
+          if (REISSUABLE_TERMINATIONS.has(reason) || reason === SESSION_ALREADY_ENDED) {
+            const code: ApiErrorCode =
+              reason === SESSION_ALREADY_ENDED
+                ? 'PLAYBACK_TICKET_EXPIRED'
+                : (reason as ApiErrorCode);
+            setError(new ApiError({ code, status: 403, message: reason }));
             setPhase('expired');
             return;
           }

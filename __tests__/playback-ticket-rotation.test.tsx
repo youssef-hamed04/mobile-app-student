@@ -214,4 +214,61 @@ describe('usePlaybackTicket: rotation keeps one play and a continuous heartbeat'
     expect(mockHeartbeat.mock.calls.filter((c) => c[0] === 't1')).toHaveLength(8);
     expect(mockRequestTicket).toHaveBeenCalledTimes(1);
   });
+
+  it('a rotation whose answer is lost ends in a reloadable expiry, not a denial', async () => {
+    // Android emulator, 2026-12-01: the app went to the background while
+    // playing. The rotation beat reached the server, which rotated and RELEASED
+    // the old ticket, but the answer never came back (SERVER_UNREACHABLE). The
+    // next beat on the old id was answered "Playback session already ended",
+    // and the lesson showed "You're not allowed to play this video" with no way
+    // back but closing it. The grant simply ended: ask for a new one.
+    const released = new Set<string>();
+    let n = 1;
+    mockRequestTicket.mockImplementation(async () => ticket(n, Date.now()));
+    let loseNextAnswer = false;
+    mockHeartbeat.mockImplementation(async (id: string) => {
+      if (released.has(id)) {
+        return { ok: false, terminate: { reason: 'Playback session already ended' } };
+      }
+      if (loseNextAnswer) {
+        loseNextAnswer = false;
+        released.add(id);
+        n += 1;
+        throw Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' });
+      }
+      return { ok: true };
+    });
+
+    const { result } = renderHook(() => usePlaybackTicket('video-1'), { wrapper });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.ticket?.ticketId).toBe('t1');
+
+    // The server rotates on this beat; its answer is lost on the way back.
+    loseNextAnswer = true;
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    // A lost beat alone never ends playback.
+    expect(result.current.phase).toBe('ready');
+
+    // The next beat still carries t1, which the server has released.
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(result.current.phase).toBe('expired');
+    expect(result.current.error?.code).toBe('PLAYBACK_TICKET_EXPIRED');
+
+    // Reload asks for a new grant (the server runs every issuance check again).
+    await act(async () => {
+      result.current.reload();
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(result.current.phase).toBe('ready');
+    expect(result.current.ticket?.ticketId).toBe('t2');
+    expect(mockRequestTicket).toHaveBeenCalledTimes(2);
+  });
 });

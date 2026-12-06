@@ -26,6 +26,7 @@ import { SecureContentView, capabilities } from '@modules/content-protection';
 
 import { PlayerControls } from './components/PlayerControls';
 import { PlayerDock } from './components/PlayerDock';
+import { PlayerFrame } from './components/PlayerFrame';
 import { PlayerHeader } from './components/PlayerHeader';
 import { PlayerSettingsSheet, type SettingsPanel } from './components/PlayerSettingsSheet';
 import { Watermark } from './components/Watermark';
@@ -1039,40 +1040,36 @@ export function ProtectedVideoPlayer({
     />
   );
 
-  if (immersive) {
-    return (
-      <View className="flex-1 items-center justify-center bg-black">
-        {surface}
-        {settingsSheet}
-      </View>
-    );
-  }
-
+  // One shell for both layouts, so switching between them keeps the same
+  // native VideoView (see PlayerFrame).
   return (
-    <View className="flex-1 bg-black">
-      <PlayerHeader title={title} subtitle={subtitle} onClose={closePlayer} topInset={insets.top} />
-
-      <View className="flex-1 items-center justify-center">{surface}</View>
-
-      <PlayerDock
-        playing={playing}
-        buffering={buffering || phase === 'refreshing'}
-        position={position}
-        duration={duration || ticket.resumePositionSeconds}
-        muted={muted}
-        hasCaptions={ticket.captions.length > 0}
-        captionsOn={activeCaption !== null}
-        onPlayPause={onPlayPause}
-        onSeek={onSeek}
-        onSeekBy={onSeekBy}
-        onToggleMute={onToggleMute}
-        onOpenSettings={(panel) => setSettingsPanel(panel)}
-        onToggleFullscreen={() => void toggleFullscreen()}
-        bottomInset={insets.bottom}
-      />
-
-      {settingsSheet}
-    </View>
+    <PlayerFrame
+      immersive={immersive}
+      header={
+        <PlayerHeader title={title} subtitle={subtitle} onClose={closePlayer} topInset={insets.top} />
+      }
+      dock={
+        <PlayerDock
+          playing={playing}
+          buffering={buffering || phase === 'refreshing'}
+          position={position}
+          duration={duration || ticket.resumePositionSeconds}
+          muted={muted}
+          hasCaptions={ticket.captions.length > 0}
+          captionsOn={activeCaption !== null}
+          onPlayPause={onPlayPause}
+          onSeek={onSeek}
+          onSeekBy={onSeekBy}
+          onToggleMute={onToggleMute}
+          onOpenSettings={(panel) => setSettingsPanel(panel)}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          bottomInset={insets.bottom}
+        />
+      }
+      overlay={settingsSheet}
+    >
+      {surface}
+    </PlayerFrame>
   );
 }
 
