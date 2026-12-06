@@ -305,6 +305,12 @@ export function ProtectedVideoPlayer({
     since: number;
   } | null>(null);
   const loadedSourceRef = React.useRef<VideoSource | null>(null);
+  /** The source whose ending was already reported: a lesson ends once. */
+  const endedSourceRef = React.useRef<VideoSource | null>(null);
+  const onEndedRef = React.useRef(onEnded);
+  React.useLayoutEffect(() => {
+    onEndedRef.current = onEnded;
+  }, [onEnded]);
   /** After a restore seek, early `timeUpdate`s still report the old 0:00. */
   const settleRef = React.useRef<{ position: number; until: number } | null>(null);
 
@@ -582,11 +588,16 @@ export function ProtectedVideoPlayer({
         // expo-video reports that empty timeline as already played to its end,
         // and taking it at face value here closed the screen (or autoplayed the
         // next video) about 250ms after opening it — the lesson never played.
-        // A real ending always has a source and a known duration.
-        if (!source || (player.duration || 0) <= 0) return;
+        // A real ending always has a source and a known duration. The source
+        // is read from the ref: this listener is subscribed before the first
+        // ticket arrives, so the `source` it closes over is null, and judging
+        // by that discarded the real ending as well.
+        const ended = loadedSourceRef.current;
+        if (!ended || ended === endedSourceRef.current || (player.duration || 0) <= 0) return;
+        endedSourceRef.current = ended;
         setPlaying(false);
         void progress.flush(player.duration || 0);
-        onEnded?.();
+        onEndedRef.current?.();
       }),
     ];
 
