@@ -26,6 +26,7 @@ import { SecureContentView, capabilities } from '@modules/content-protection';
 
 import { PlayerControls } from './components/PlayerControls';
 import { PlayerDock } from './components/PlayerDock';
+import { PlayerFrame } from './components/PlayerFrame';
 import { PlayerHeader } from './components/PlayerHeader';
 import { PlayerSettingsSheet, type SettingsPanel } from './components/PlayerSettingsSheet';
 import { Watermark } from './components/Watermark';
@@ -304,6 +305,12 @@ export function ProtectedVideoPlayer({
     since: number;
   } | null>(null);
   const loadedSourceRef = React.useRef<VideoSource | null>(null);
+  /** The source whose ending was already reported: a lesson ends once. */
+  const endedSourceRef = React.useRef<VideoSource | null>(null);
+  const onEndedRef = React.useRef(onEnded);
+  React.useLayoutEffect(() => {
+    onEndedRef.current = onEnded;
+  }, [onEnded]);
   /** After a restore seek, early `timeUpdate`s still report the old 0:00. */
   const settleRef = React.useRef<{ position: number; until: number } | null>(null);
 
@@ -581,11 +588,16 @@ export function ProtectedVideoPlayer({
         // expo-video reports that empty timeline as already played to its end,
         // and taking it at face value here closed the screen (or autoplayed the
         // next video) about 250ms after opening it — the lesson never played.
-        // A real ending always has a source and a known duration.
-        if (!source || (player.duration || 0) <= 0) return;
+        // A real ending always has a source and a known duration. The source
+        // is read from the ref: this listener is subscribed before the first
+        // ticket arrives, so the `source` it closes over is null, and judging
+        // by that discarded the real ending as well.
+        const ended = loadedSourceRef.current;
+        if (!ended || ended === endedSourceRef.current || (player.duration || 0) <= 0) return;
+        endedSourceRef.current = ended;
         setPlaying(false);
         void progress.flush(player.duration || 0);
-        onEnded?.();
+        onEndedRef.current?.();
       }),
     ];
 
@@ -1039,40 +1051,36 @@ export function ProtectedVideoPlayer({
     />
   );
 
-  if (immersive) {
-    return (
-      <View className="flex-1 items-center justify-center bg-black">
-        {surface}
-        {settingsSheet}
-      </View>
-    );
-  }
-
+  // One shell for both layouts, so switching between them keeps the same
+  // native VideoView (see PlayerFrame).
   return (
-    <View className="flex-1 bg-black">
-      <PlayerHeader title={title} subtitle={subtitle} onClose={closePlayer} topInset={insets.top} />
-
-      <View className="flex-1 items-center justify-center">{surface}</View>
-
-      <PlayerDock
-        playing={playing}
-        buffering={buffering || phase === 'refreshing'}
-        position={position}
-        duration={duration || ticket.resumePositionSeconds}
-        muted={muted}
-        hasCaptions={ticket.captions.length > 0}
-        captionsOn={activeCaption !== null}
-        onPlayPause={onPlayPause}
-        onSeek={onSeek}
-        onSeekBy={onSeekBy}
-        onToggleMute={onToggleMute}
-        onOpenSettings={(panel) => setSettingsPanel(panel)}
-        onToggleFullscreen={() => void toggleFullscreen()}
-        bottomInset={insets.bottom}
-      />
-
-      {settingsSheet}
-    </View>
+    <PlayerFrame
+      immersive={immersive}
+      header={
+        <PlayerHeader title={title} subtitle={subtitle} onClose={closePlayer} topInset={insets.top} />
+      }
+      dock={
+        <PlayerDock
+          playing={playing}
+          buffering={buffering || phase === 'refreshing'}
+          position={position}
+          duration={duration || ticket.resumePositionSeconds}
+          muted={muted}
+          hasCaptions={ticket.captions.length > 0}
+          captionsOn={activeCaption !== null}
+          onPlayPause={onPlayPause}
+          onSeek={onSeek}
+          onSeekBy={onSeekBy}
+          onToggleMute={onToggleMute}
+          onOpenSettings={(panel) => setSettingsPanel(panel)}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          bottomInset={insets.bottom}
+        />
+      }
+      overlay={settingsSheet}
+    >
+      {surface}
+    </PlayerFrame>
   );
 }
 
