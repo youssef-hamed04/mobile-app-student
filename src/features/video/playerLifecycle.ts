@@ -64,6 +64,30 @@ export function safely<T>(fn: () => T, fallback: T, onError?: (e: unknown) => vo
 }
 
 /**
+ * Writes to the native player. expo-video exposes its controls as property
+ * setters on an object React holds in state, so every write from the component
+ * goes through these two: the player is a native handle being driven, not
+ * React state being changed behind its back.
+ */
+export function seekTo(player: Pick<LifecyclePlayer, 'currentTime'>, seconds: number): void {
+  player.currentTime = seconds;
+}
+
+/**
+ * Time-stretch instead of resample when the speed changes: expo-video defaults
+ * `preservesPitch` to false on Android (true on iOS), which raised the
+ * lecturer's voice with the speed. Set before the rate, because the Android
+ * rate setter derives the pitch from the current value.
+ */
+export function applyRate(
+  player: { preservesPitch: boolean; playbackRate: number },
+  rate: number
+): void {
+  player.preservesPitch = true;
+  player.playbackRate = rate;
+}
+
+/**
  * The student's play intent after a `playingChange`. expo-video's `playing`
  * is Media3's `isPlaying`, which is also false while the player rebuffers, so
  * `playingChange(false)` during a stall (status `loading`) is NOT a pause and

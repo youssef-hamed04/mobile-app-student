@@ -1,5 +1,5 @@
 /**
- * AsyncStorage is not encrypted, so the persisted query cache is a plaintext
+ * The cache store is not encrypted, so the persisted query cache is a plaintext
  * file on the device. These tests pin down exactly which records may reach it.
  *
  * The failure this guards against is silent: a personal record nested under a
@@ -9,17 +9,10 @@
 import { persistOptions } from '@/api/query-client';
 import { qk } from '@/api/query-keys';
 
-// The persister is constructed at module scope with AsyncStorage, which needs
-// the package's own jest mock under the jest-expo preset.
-jest.mock('@react-native-async-storage/async-storage', () =>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
-);
-
 const shouldPersist = (queryKey: readonly unknown[]) =>
   persistOptions.dehydrateOptions.shouldDehydrateQuery({ queryKey } as never);
 
-describe('credentials and signed URLs never reach AsyncStorage', () => {
+describe('credentials and signed URLs never reach the disk', () => {
   it.each([
     ['auth session', qk.auth.me()],
     ['auth token refresh', qk.auth.session()],

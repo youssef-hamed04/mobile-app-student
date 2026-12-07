@@ -1,10 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { QueryClient, focusManager, onlineManager } from '@tanstack/react-query';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { env } from '@/config/env';
+import { deleteLegacyQueryCache, queryCacheStorage } from '@/services/query-cache-storage';
 
 import { type ApiError, isApiError } from './errors';
 
@@ -45,12 +45,12 @@ export const queryClient = new QueryClient({
  * a signed URL are excluded — they must never survive process death.
  */
 export const persister = createAsyncStoragePersister({
-  storage: AsyncStorage,
+  storage: queryCacheStorage,
   key: 'rq-cache-v1',
   throttleTime: 2000,
 });
 
-// Kept in memory only. AsyncStorage is not encrypted, so anything listed here
+// Kept in memory only. The cache on disk is not encrypted, so anything listed here
 // must be a record the student would not want readable off a lost or shared
 // device: credentials, signed URLs, entitlements and personal history.
 //
@@ -100,6 +100,8 @@ export const persistOptions = {
 
 /** Wire React Native app-state + connectivity into TanStack Query. */
 export function bootstrapQueryManagers() {
+  deleteLegacyQueryCache();
+
   onlineManager.setEventListener((setOnline) =>
     NetInfo.addEventListener((state) => {
       setOnline(Boolean(state.isConnected && state.isInternetReachable !== false));

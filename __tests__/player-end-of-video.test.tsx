@@ -15,9 +15,15 @@ import * as React from 'react';
 
 type Listener = (payload: unknown) => void;
 const mockPlayers: {
+  status: string;
   duration: number;
+  currentTime: number;
+  play: jest.Mock;
   emit: (event: string, payload?: unknown) => void;
 }[] = [];
+
+/** The `onPress` of every labelled button rendered since the last reset. */
+const mockButtons = new Map<string, () => void>();
 
 jest.mock('expo-video', () => ({
   VideoView: () => null,
@@ -72,7 +78,13 @@ jest.mock('../src/features/video/components/PlayerSettingsSheet', () => ({
   PlayerSettingsSheet: () => null,
 }));
 jest.mock('../src/features/video/components/Watermark', () => ({ Watermark: () => null }));
-jest.mock('@/components/ui/Button', () => ({ Button: () => null, IconButton: () => null }));
+jest.mock('@/components/ui/Button', () => ({
+  Button: (props: { label: string; onPress: () => void }) => {
+    mockButtons.set(props.label, props.onPress);
+    return null;
+  },
+  IconButton: () => null,
+}));
 jest.mock('@/components/ui/ErrorState', () => ({ ErrorState: () => null }));
 jest.mock('@/components/ui/Icon', () => ({ Icon: () => null }));
 jest.mock('@/components/ui/Spinner', () => ({ Spinner: () => null }));
@@ -124,6 +136,7 @@ const screen = (onEnded: () => void) => (
 
 beforeEach(() => {
   mockPlayers.length = 0;
+  mockButtons.clear();
   mockFlush.mockClear();
   mockTicketState = state(null);
 });
@@ -151,4 +164,59 @@ it('reports the end of the first source loaded into the player, once', async () 
   expect(mockFlush).toHaveBeenCalledWith(101);
   expect(latest).toHaveBeenCalledTimes(1);
   expect(atMount).not.toHaveBeenCalled();
+});
+
+/**
+ * Where a lesson starts. The saved position comes with the first grant; every
+ * rotated grant carries a newer one, which must not ask or seek again.
+ */
+describe('resume', () => {
+  const open = async (resumePositionSeconds: number, duration: number) => {
+    const view = render(screen(jest.fn()));
+    mockTicketState = state({ ...TICKET, resumePositionSeconds });
+    await act(async () => view.rerender(screen(jest.fn())));
+    const player = mockPlayers[0]!;
+    player.duration = duration;
+    player.status = 'readyToPlay';
+    act(() => player.emit('statusChange', { status: 'readyToPlay' }));
+    return { view, player };
+  };
+
+  it('asks past the threshold, seeks only on the answer, and asks once across rotations', async () => {
+    const { view, player } = await open(600, 3600);
+    expect(player.currentTime).toBe(0);
+    act(() => mockButtons.get('player.resume')!());
+    expect(player.currentTime).toBe(600);
+    expect(player.play).toHaveBeenCalledTimes(1);
+
+    mockButtons.clear();
+    mockTicketState = state({
+      ...TICKET,
+      ticketId: 't2',
+      manifestUrl: 'https://media.example/m/2.m3u8',
+      resumePositionSeconds: 840,
+    });
+    await act(async () => view.rerender(screen(jest.fn())));
+    expect(mockButtons.has('player.resume')).toBe(false);
+    expect(player.currentTime).toBe(600);
+    view.unmount();
+  });
+
+  it('starts over when the saved position is the end of the lesson', async () => {
+    const { player } = await open(100, 101);
+    act(() => mockButtons.get('player.resume')!());
+    expect(player.currentTime).toBe(0);
+  });
+
+  it('continues silently from an early position, once the player can seek, still paused', async () => {
+    const { player } = await open(12, 3600);
+    expect(mockButtons.has('player.resume')).toBe(false);
+    expect(player.currentTime).toBe(12);
+    expect(player.play).not.toHaveBeenCalled();
+  });
+
+  it('never lands at the end of a very short lesson, which would close it at once', async () => {
+    const { player } = await open(19, 20);
+    expect(player.currentTime).toBe(0);
+  });
 });

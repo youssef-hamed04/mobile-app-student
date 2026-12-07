@@ -63,7 +63,7 @@ on the query-persistence deny-list as defence in depth.
 
 ### Cache persistence
 
-The query cache is persisted to AsyncStorage so a cold start opens to real
+The query cache is persisted to its own MMKV store so a cold start opens to real
 content instead of skeletons. `NEVER_PERSIST` excludes `playback`,
 `attachments` and `auth` roots. The cache is busted by app version + env, and
 wiped entirely on logout.

@@ -54,7 +54,9 @@ export type Env = z.infer<typeof schema>;
 
 function read(): Env {
   const raw = {
-    env: process.env.EXPO_PUBLIC_ENV ?? 'development',
+    // A release bundle that was not told its environment is production: the
+    // relaxed behaviour has to be asked for, never reached by omission.
+    env: process.env.EXPO_PUBLIC_ENV ?? (__DEV__ ? 'development' : 'production'),
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3000/api/v1',
     // Defaults to FALSE. The safe direction is to fail toward the real API:
     // a missing .env should surface as a connection error the developer
@@ -145,7 +147,16 @@ export function assertReleaseApiUrl(apiUrl: string, release: boolean = !__DEV__)
 
 export const env = read();
 
-export const isDev = env.env === 'development';
+/**
+ * Development conveniences, the important one being that protected content may
+ * play on an emulator or a rooted device (services/content-protection.ts).
+ *
+ * Requires a development BUNDLE as well as the environment name. The name alone
+ * is one environment variable: a store build or an `eas update` published with
+ * it wrong would have switched the device-integrity check off for every
+ * student, with nothing failing to announce it.
+ */
+export const isDev = __DEV__ && env.env === 'development';
 export const isProd = env.env === 'production';
 
 /**
