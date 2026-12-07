@@ -543,7 +543,12 @@ export function ProtectedVideoPlayer({
         }
         if (status === 'readyToPlay') {
           setPlayerFailed(false);
-          setDuration(player.duration || 0);
+          // Every source of this screen is the same lesson, so a length once
+          // known stays. While a renewed source loads the player has none (0,
+          // or Android's huge negative "unset"), and taking that shrank the
+          // seek bar to one second: a tap in its middle restarted the lesson.
+          const length = player.duration;
+          if (length > 0) setDuration(length);
           setActiveQualityLabel(
             preferredQuality === 'auto' ? null : preferredQuality
           );

@@ -69,6 +69,9 @@ export function useWatchProgress(
   const lastFlushPositionRef = React.useRef(0);
   const [progress, setProgress] = React.useState({ duration: 0, position: 0 });
   const pendingWatchedRef = React.useRef(0);
+  /** Saves are numbered in the order they leave; they can finish in any order. */
+  const saveNumberRef = React.useRef(0);
+  const savedRef = React.useRef({ number: 0, positionSeconds: 0 });
 
   const [contiguousWatched, setContiguousWatched] = React.useState(0);
   const contiguousRef = React.useRef(0);
@@ -139,8 +142,27 @@ export function useWatchProgress(
         watchedSeconds: Math.round(watched),
       };
 
+      const number = ++saveNumberRef.current;
+
       try {
         await videoApi.saveProgress(payload);
+        if (number > savedRef.current.number) {
+          savedRef.current = { number, positionSeconds: payload.positionSeconds };
+          // The server stores the position it is sent, so an entry queued
+          // earlier must not be replayed at its old one: the lesson would
+          // resume there. Its unsent watch time is kept.
+          const queue = kvJson.get<QueuedProgress[]>(KvKeys.progressQueue, []);
+          if (queue.some((q) => q.lessonId === lessonId)) {
+            kvJson.set(
+              KvKeys.progressQueue,
+              queue.map((q) =>
+                q.lessonId === lessonId
+                  ? { ...q, positionSeconds: payload.positionSeconds }
+                  : q
+              )
+            );
+          }
+        }
         // Keep the lesson + course caches honest without a full refetch.
         void queryClient.invalidateQueries({ queryKey: qk.lessons.detail(lessonId) });
         if (courseId) {
@@ -148,7 +170,13 @@ export function useWatchProgress(
         }
       } catch (e) {
         log.debug('progress save failed, queued', { e: String(e) });
-        enqueue({ ...payload, at: Date.now() });
+        const saved = savedRef.current;
+        enqueue({
+          ...payload,
+          // A newer save got through while this one was still failing.
+          ...(saved.number > number && { positionSeconds: saved.positionSeconds }),
+          at: Date.now(),
+        });
       }
     },
     [lessonId, courseId, queryClient, enqueue]
@@ -196,11 +224,11 @@ export function useWatchProgress(
     [flush]
   );
 
-  const duration = progress.duration || 1;
-
-  const completionPercent = rule?.requireContiguous
-    ? Math.min(100, Math.round((contiguousWatched / duration) * 100))
-    : Math.min(100, Math.round((progress.position / duration) * 100));
+  // The player has no length while a source loads (0, NaN, or Android's huge
+  // negative "unset"). Nothing is complete until it is known.
+  const watched = rule?.requireContiguous ? contiguousWatched : progress.position;
+  const completionPercent =
+    progress.duration > 0 ? Math.min(100, Math.round((watched / progress.duration) * 100)) : 0;
 
   const required =
     rule?.type === 'WATCH_FULL' ? 99 : rule?.type === 'MANUAL' ? 101 : (rule?.threshold ?? 90);

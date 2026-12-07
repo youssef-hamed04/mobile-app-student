@@ -72,7 +72,13 @@ jest.mock('@/hooks/use-network', () => ({
 }));
 jest.mock('@/hooks/use-translation', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 jest.mock('../src/features/video/components/PlayerControls', () => ({ PlayerControls: () => null }));
-jest.mock('../src/features/video/components/PlayerDock', () => ({ PlayerDock: () => null }));
+let mockDock: { duration: number; onSeek: (seconds: number) => void };
+jest.mock('../src/features/video/components/PlayerDock', () => ({
+  PlayerDock: (props: typeof mockDock) => {
+    mockDock = props;
+    return null;
+  },
+}));
 jest.mock('../src/features/video/components/PlayerHeader', () => ({ PlayerHeader: () => null }));
 jest.mock('../src/features/video/components/PlayerSettingsSheet', () => ({
   PlayerSettingsSheet: () => null,
@@ -220,3 +226,28 @@ describe('resume', () => {
     expect(player.currentTime).toBe(0);
   });
 });
+
+/**
+ * Android emulator, 2026-12-07: while the source of a renewed ticket loads, the
+ * native player has no length (0, or Media3's "unset", a huge negative number).
+ * The seek bar took that as the lesson's length and shrank to one second, so a
+ * tap in its middle threw the student back to the start.
+ */
+it.each([0, -9223372474941440, NaN])(
+  'keeps the lesson length while a renewed source has none (%p)',
+  async (unknown) => {
+    const view = render(screen(jest.fn()));
+    mockTicketState = state(TICKET);
+    await act(async () => view.rerender(screen(jest.fn())));
+    const player = mockPlayers[0]!;
+    player.status = 'readyToPlay';
+    player.duration = 2242;
+    act(() => player.emit('statusChange', { status: 'readyToPlay' }));
+    expect(mockDock.duration).toBe(2242);
+
+    player.duration = unknown;
+    act(() => player.emit('statusChange', { status: 'readyToPlay' }));
+    expect(mockDock.duration).toBe(2242);
+    view.unmount();
+  }
+);
