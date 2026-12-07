@@ -4,6 +4,7 @@ import { Alert, View } from 'react-native';
 
 import { asApiError, type ApiError } from '@/api/errors';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody } from '@/components/ui/Card';
 import { InlineError } from '@/components/ui/ErrorState';
@@ -101,7 +102,7 @@ export default function DeleteAccountScreen() {
   };
 
   return (
-    <Screen edges={['top']} padded={false} scroll keyboardAvoiding>
+    <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false} scroll keyboardAvoiding>
       <AppBar title={t('deleteAccount.title')} showBack />
 
       <View className="gap-4 px-4 pb-10 pt-3">

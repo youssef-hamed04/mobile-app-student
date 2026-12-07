@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
 import { BrandMark } from '@/components/layout/BrandMark';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
@@ -25,7 +26,7 @@ export default function AboutScreen() {
   const { t } = useTranslation();
 
   return (
-    <Screen scroll={false} padded={false} edges={['top']}>
+    <Screen scroll={false} padded={false} edges={SCREEN_EDGES_WITH_BOTTOM}>
       <AppBar title={t('settings.about')} />
 
       <Screen hideNetworkBanner edges={[]} contentClassName="pt-8">

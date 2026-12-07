@@ -4,6 +4,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
+import { SCREEN_EDGES } from '@/components/layout/safe-edges';
 import { Chip, ChipRow } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -56,7 +57,7 @@ export default function SearchScreen() {
   const hasResults = groups.some((g) => g.items.length > 0);
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+    <SafeAreaView edges={SCREEN_EDGES} className="flex-1 bg-background">
       <NetworkBanner />
 
       <View className="gap-3 px-4 pb-3 pt-2">

@@ -3,6 +3,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody } from '@/components/ui/Card';
@@ -44,7 +45,7 @@ export default function SupportTicketScreen() {
 
   if (query.isLoading) {
     return (
-      <Screen edges={['top', 'bottom']} padded={false}>
+      <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false}>
         <AppBar showBack />
         <Spinner fullscreen />
       </Screen>
@@ -53,7 +54,7 @@ export default function SupportTicketScreen() {
 
   if (query.isError || !query.data) {
     return (
-      <Screen edges={['top', 'bottom']} padded={false}>
+      <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false}>
         <AppBar showBack />
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       </Screen>
@@ -64,7 +65,7 @@ export default function SupportTicketScreen() {
   const closed = ticket.status === 'CLOSED';
 
   return (
-    <Screen edges={['top']} padded={false} scroll keyboardAvoiding>
+    <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false} scroll keyboardAvoiding>
       <AppBar title={ticket.reference} subtitle={ticket.subject} showBack />
 
       <View className="gap-3 px-4 pb-10 pt-3">

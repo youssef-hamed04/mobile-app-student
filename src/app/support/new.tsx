@@ -3,6 +3,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Button } from '@/components/ui/Button';
 import { InlineError } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -65,7 +66,7 @@ export default function NewTicketScreen() {
   };
 
   return (
-    <Screen edges={['top']} padded={false} scroll keyboardAvoiding>
+    <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false} scroll keyboardAvoiding>
       <AppBar title={t('support.newTicket')} showBack />
 
       <View className="gap-4 px-4 pb-10 pt-3">

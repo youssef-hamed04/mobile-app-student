@@ -4,6 +4,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -75,7 +76,7 @@ export default function LibraryMaterialScreen() {
 
   if (query.isLoading) {
     return (
-      <Screen edges={['top', 'bottom']} padded={false}>
+      <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false}>
         <AppBar showBack />
         <Spinner fullscreen />
       </Screen>
@@ -84,7 +85,7 @@ export default function LibraryMaterialScreen() {
 
   if (query.isError || !query.data) {
     return (
-      <Screen edges={['top', 'bottom']} padded={false}>
+      <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false}>
         <AppBar showBack />
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       </Screen>
@@ -98,7 +99,7 @@ export default function LibraryMaterialScreen() {
   );
 
   return (
-    <Screen edges={['top']} padded={false} scroll>
+    <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false} scroll>
       <AppBar title={title} showBack />
 
       <View className="px-4 pb-8 pt-2">

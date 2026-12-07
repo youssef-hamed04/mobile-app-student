@@ -9,6 +9,7 @@ import { api } from '@/api/client';
 import { Endpoints } from '@/api/endpoints';
 import { qk } from '@/api/query-keys';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { InlineError } from '@/components/ui/ErrorState';
@@ -77,7 +78,7 @@ export default function EditProfileScreen() {
   if (!user) return null;
 
   return (
-    <Screen padded={false} edges={['top']} scroll={false} keyboardAvoiding={false}>
+    <Screen padded={false} edges={SCREEN_EDGES_WITH_BOTTOM} scroll={false} keyboardAvoiding={false}>
       <AppBar title={t('profile.editProfile')} />
 
       <Screen hideNetworkBanner edges={[]} keyboardAvoiding contentClassName="pt-5">

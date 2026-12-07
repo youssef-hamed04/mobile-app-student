@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Chip } from '@/components/ui/Chip';
@@ -56,7 +57,7 @@ export default function CourseDetailScreen() {
 
   if (query.isError || !course) {
     return (
-      <SafeAreaView edges={['top']} className="flex-1 bg-background">
+      <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
         <AppBar />
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       </SafeAreaView>
@@ -91,7 +92,7 @@ export default function CourseDetailScreen() {
     void support.whatsapp({ reason: 'access', courseTitle: course.title });
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+    <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
       <NetworkBanner />
       <AppBar title={course.title} subtitle={course.teacher.fullName} />
 
@@ -341,7 +342,7 @@ function Meta({
 
 function DetailSkeleton() {
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+    <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
       <AppBar />
       <Skeleton height={210} rounded="sm" />
       <View className="gap-3 p-4">

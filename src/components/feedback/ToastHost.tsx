@@ -90,8 +90,14 @@ export function ToastHost() {
   return (
     <View
       pointerEvents="box-none"
-      className="absolute inset-x-0 bottom-0 px-4"
-      style={{ paddingBottom: insets.bottom + 12, zIndex: zIndex.toast }}
+      className="absolute inset-x-0 bottom-0"
+      // px-4 plus the side insets, so a toast clears a landscape cutout.
+      style={{
+        paddingBottom: insets.bottom + 12,
+        paddingLeft: 16 + insets.left,
+        paddingRight: 16 + insets.right,
+        zIndex: zIndex.toast,
+      }}
     >
       {toasts.map((t) => (
         <ToastRow key={t.id} toast={t} />

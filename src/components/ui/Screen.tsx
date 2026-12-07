@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 
+import { SCREEN_EDGES } from '@/components/layout/safe-edges';
 import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/utils/cn';
 
@@ -59,7 +60,7 @@ export function Screen({
   scroll = true,
   onRefresh,
   refreshing = false,
-  edges = ['top'],
+  edges = SCREEN_EDGES,
   className,
   contentClassName,
   padded = true,

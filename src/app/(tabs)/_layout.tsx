@@ -122,6 +122,10 @@ export default function TabsLayout() {
           height: Platform.OS === 'ios' ? 88 : 68 + insets.bottom,
           paddingTop: 8,
           paddingBottom: Platform.OS === 'ios' ? 28 : 10 + insets.bottom,
+          // Landscape moves the cutout and three-button navigation to a side.
+          // The bar still spans the screen; its tabs stay clear of both.
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         },
         // The app's own faces (the bar is native, outside the Text primitive),
         // no synthetic bold, and no letter-spacing, which breaks Arabic joins.

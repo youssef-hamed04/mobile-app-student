@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { asApiError, type ApiError } from '@/api/errors';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { LanguageToggle } from '@/components/layout/LanguageToggle';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Button } from '@/components/ui/Button';
 import { InlineError } from '@/components/ui/ErrorState';
 import { Input, PasswordInput } from '@/components/ui/Input';
@@ -91,7 +92,7 @@ export default function LoginScreen() {
      */
     <Screen
       keyboardAvoiding
-      edges={['top', 'bottom']}
+      edges={SCREEN_EDGES_WITH_BOTTOM}
       contentClassName="pt-2"
       background="bg-brand-400"
     >

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
@@ -29,7 +30,7 @@ export default function PlaybackSettingsScreen() {
   const setDataSaver = usePlayerStore((s) => s.setDataSaver);
 
   return (
-    <Screen scroll={false} padded={false} edges={['top']}>
+    <Screen scroll={false} padded={false} edges={SCREEN_EDGES_WITH_BOTTOM}>
       <AppBar title={t('settings.playback')} />
 
       <Screen hideNetworkBanner edges={[]} contentClassName="pt-4">

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Alert, View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
@@ -36,7 +37,7 @@ export default function PasswordHelpScreen() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']} padded={false}>
+    <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false}>
       <AppBar title={t('auth.passwordHelpTitle')} />
 
       <Screen padded hideNetworkBanner edges={[]} contentClassName="pt-5">

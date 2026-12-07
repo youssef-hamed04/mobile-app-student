@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -47,7 +48,7 @@ export default function SecurityScreen() {
   const statusTone = state.available ? 'success' : 'danger';
 
   return (
-    <Screen scroll={false} padded={false} edges={['top']}>
+    <Screen scroll={false} padded={false} edges={SCREEN_EDGES_WITH_BOTTOM}>
       <AppBar title={t('security.title')} />
 
       <Screen hideNetworkBanner edges={[]} contentClassName="pt-4">

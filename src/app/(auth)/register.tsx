@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { type ApiError, asApiError } from '@/api/errors';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody } from '@/components/ui/Card';
@@ -238,7 +239,7 @@ export default function RegisterScreen() {
     <Screen
       scroll={false}
       keyboardAvoiding={false}
-      edges={['top', 'bottom']}
+      edges={SCREEN_EDGES_WITH_BOTTOM}
       padded={false}
       background="bg-brand-400"
     >
