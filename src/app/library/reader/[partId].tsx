@@ -193,6 +193,7 @@ function ReaderContent() {
             onMessage={(e) => {
               const msg = e.nativeEvent.data;
               if (msg.startsWith('fail:')) log.warn('pdf render failed', { reason: msg.slice(5) });
+              else if (msg.startsWith('net:')) log.warn('pdf transfer stopped', { reason: msg.slice(4) });
               else log.info('pdf rendered', { pages: msg.slice(3) });
             }}
             onRenderProcessGone={recovery.onRenderProcessGone}

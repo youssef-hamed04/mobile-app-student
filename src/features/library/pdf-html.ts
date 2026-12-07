@@ -27,9 +27,11 @@ import {
   PDF_NEAR_MARGIN,
   PDF_PAGE_LOOP_SCRIPT,
 } from './pdf-page-loop';
+import { PDF_RANGE_CHUNK_BYTES, PDF_RANGE_LOADER_SCRIPT } from './pdf-range-loader';
 import { PDF_WATERMARK_LOAD_TIMEOUT_MS, PDF_WATERMARK_SCRIPT } from './pdf-watermark';
 
 const PDFJS_VERSION = '3.11.174';
+
 const PDFJS_BASE = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}`;
 
 // sha384, computed from the exact files this version serves.
@@ -105,6 +107,22 @@ export function buildPdfHtml(
 <body>
 <div id="pages"></div>
 <div id="status">${loading.slice(1, -1)}</div>
+<script>
+${PDF_RANGE_LOADER_SCRIPT}
+// The document is requested in ranges, so page 1 does not wait for the whole
+// file (see pdf-range-loader.ts). Started here, before pdf.js itself loads,
+// so the two downloads overlap.
+var __swLoad = __swRange.begin({
+  url: ${url},
+  headers: ${httpHeaders},
+  chunkSize: ${PDF_RANGE_CHUNK_BYTES},
+  fetch: window.fetch ? window.fetch.bind(window) : null,
+  newController: window.AbortController ? function () { return new AbortController(); } : null,
+  note: function (msg) {
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('net:' + msg);
+  },
+});
+</script>
 <script src="${PDFJS_BASE}/pdf.min.js" integrity="${PDFJS_SRI}" crossorigin="anonymous"></script>
 <script>
 ${PDF_WATERMARK_SCRIPT}
@@ -122,7 +140,7 @@ ${PDF_PAGE_LOOP_SCRIPT}
 
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  if (!window.pdfjsLib) { fail('pdfjs-script-blocked'); return; }
+  if (!window.pdfjsLib) { __swLoad.stop(); fail('pdfjs-script-blocked'); return; }
 
   // Cross-origin workers cannot be constructed directly, so the worker is
   // fetched and handed over as a blob from this origin. pdf.js would otherwise
@@ -144,11 +162,15 @@ ${PDF_PAGE_LOOP_SCRIPT}
   var watermarkText = ${watermarkText};
   var watermarkImage = __swWatermark.loadImage(${watermarkImage}, ${PDF_WATERMARK_LOAD_TIMEOUT_MS});
 
-  workerReady().then(function () {
-    return Promise.all([
-      pdfjsLib.getDocument({ url: ${url}, httpHeaders: ${httpHeaders} }).promise,
-      watermarkImage,
-    ]);
+  // Leaving the reader: stop every transfer and give every canvas back.
+  var reader = null;
+  window.addEventListener('pagehide', function () {
+    __swLoad.stop();
+    if (reader) reader.stop();
+  });
+
+  Promise.all([workerReady(), __swLoad.open(pdfjsLib.PDFDataRangeTransport)]).then(function (ready) {
+    return Promise.all([pdfjsLib.getDocument(ready[1].source).promise, watermarkImage]);
   }).then(function (loaded) {
     var doc = loaded[0];
     var image = loaded[1];
@@ -195,7 +217,8 @@ ${PDF_PAGE_LOOP_SCRIPT}
         status.textContent = '';
         report('ok:' + doc.numPages);
       },
-    }).then(function (reader) {
+    }).then(function (started) {
+      reader = started;
       // Scrolling can change the closest page without crossing the observer margin.
       var scrollPending = false;
       window.addEventListener('scroll', function () {
@@ -209,10 +232,11 @@ ${PDF_PAGE_LOOP_SCRIPT}
         clearTimeout(timer);
         timer = setTimeout(function () { reader.relayout(pages.clientWidth || window.innerWidth); }, 200);
       });
-      // Leaving the reader: give every canvas back at once.
-      window.addEventListener('pagehide', function () { reader.stop(); });
     });
-  }).catch(function (e) { fail(String((e && (e.name || e.message)) || e)); });
+  }).catch(function (e) {
+    __swLoad.stop();
+    fail(String((e && (e.name || e.message)) || e));
+  });
 })();
 </script>
 </body>
