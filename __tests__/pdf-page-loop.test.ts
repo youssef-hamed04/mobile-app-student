@@ -298,7 +298,7 @@ describe('start (the page loop)', () => {
 });
 
 describe('buildPdfHtml', () => {
-  const html = buildPdfHtml('https://edge.example/attachments/c/k.pdf?sig=x', { loading: 'L', failed: 'F' });
+  const html = buildPdfHtml('https://edge.example/attachments/c/k.pdf?sig=x', { loading: 'L', failed: 'F', outdated: 'O' });
 
   it('ships the page loop and no longer draws every page up front', () => {
     expect(html).toContain('var __swPages');

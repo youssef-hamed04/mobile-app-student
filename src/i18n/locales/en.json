@@ -657,7 +657,10 @@
     "pageCount_other": "{{count}} pages",
     "androidUnsupportedTitle": "Can't display this document here yet",
     "androidUnsupportedBody": "Reading documents inside the app isn't available on Android yet. Your purchase is safe — the document stays in your library and will open as soon as this is ready.",
-    "readerFailed": "This document could not be opened. Check your connection and try again."
+    "readerFailed": "This document could not be opened. Check your connection and try again.",
+    "readerOutdatedWebView": "This phone's web viewer (Android System WebView, or Chrome on Android 9 and older) is too old to show documents. Update it from Google Play, then open this document again.",
+    "updateWebView": "Update in Google Play",
+    "updateWebViewUnavailable": "Google Play could not be opened on this phone. Update Android System WebView or Chrome from your phone's app store, then try again."
   },
   "wallet": {
     "title": "Credit",

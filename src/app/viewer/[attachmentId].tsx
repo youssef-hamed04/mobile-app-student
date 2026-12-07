@@ -18,6 +18,7 @@ import { buildPdfHtml, isPdfUrl } from '@/features/library/pdf-html';
 import { identityFromPayload } from '@/features/library/pdf-watermark';
 import { usePdfWatermarkImage } from '@/features/library/use-pdf-watermark-image';
 import { useRendererRecovery } from '@/features/library/use-renderer-recovery';
+import { WebViewUpdatePrompt } from '@/features/library/WebViewUpdatePrompt';
 import { Watermark } from '@/features/video/components/Watermark';
 import { useProtectedScreen } from '@/hooks/use-content-protection';
 import { useTranslation } from '@/hooks/use-translation';
@@ -75,13 +76,20 @@ function ReaderContent() {
     if (!ticketData || !isPdfUrl(ticketData.url) || watermarkImage === undefined) return null;
     return buildPdfHtml(
       ticketData.url,
-      { loading: t('library.opening'), failed: t('library.readerFailed') },
+      {
+        loading: t('library.opening'),
+        failed: t('library.readerFailed'),
+        outdated: t('library.readerOutdatedWebView'),
+      },
       ticketData.headers,
       { imageDataUri: watermarkImage, identity: identityFromPayload(ticketData.watermark) }
     );
   }, [ticketData, watermarkImage, t]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+
+  // Set when the page reports that this phone's WebView is too old for pdf.js.
+  const [outdatedWebView, setOutdatedWebView] = React.useState(false);
 
   // A renderer killed for memory leaves a blank view; see use-renderer-recovery.
   const recovery = useRendererRecovery({
@@ -193,6 +201,7 @@ function ReaderContent() {
             onMessage={(e) => {
               const msg = e.nativeEvent.data;
               if (msg.startsWith('fail:')) {
+                if (msg === 'fail:webview-outdated') setOutdatedWebView(true);
                 log.warn('pdf render failed', { attachmentId, reason: msg.slice(5) });
               } else if (msg.startsWith('net:')) {
                 log.warn('pdf transfer stopped', { attachmentId, reason: msg.slice(4) });
@@ -222,6 +231,7 @@ function ReaderContent() {
           />
 
           <Watermark payload={ticket.watermark} width={width} height={height} active />
+          {outdatedWebView ? <WebViewUpdatePrompt /> : null}
         </View>
       </SecureContentView>
     </>

@@ -16,6 +16,7 @@ import { buildPdfHtml } from '@/features/library/pdf-html';
 import { identityFromPayload } from '@/features/library/pdf-watermark';
 import { usePdfWatermarkImage } from '@/features/library/use-pdf-watermark-image';
 import { useRendererRecovery } from '@/features/library/use-renderer-recovery';
+import { WebViewUpdatePrompt } from '@/features/library/WebViewUpdatePrompt';
 import { Watermark } from '@/features/video/components/Watermark';
 import { useProtectedScreen } from '@/hooks/use-content-protection';
 import { useTranslation } from '@/hooks/use-translation';
@@ -67,11 +68,18 @@ function ReaderContent() {
     if (!ticketData || watermarkImage === undefined) return null;
     return buildPdfHtml(
       ticketData.url,
-      { loading: t('library.opening'), failed: t('library.readerFailed') },
+      {
+        loading: t('library.opening'),
+        failed: t('library.readerFailed'),
+        outdated: t('library.readerOutdatedWebView'),
+      },
       {},
       { imageDataUri: watermarkImage, identity: identityFromPayload(ticketData.watermark) }
     );
   }, [ticketData, watermarkImage, t]);
+
+  // Set when the page reports that this phone's WebView is too old for pdf.js.
+  const [outdatedWebView, setOutdatedWebView] = React.useState(false);
 
   const close = () =>
     router.canGoBack() ? router.back() : router.replace('/library');
@@ -192,7 +200,10 @@ function ReaderContent() {
             // a failed render is indistinguishable from a blank screen.
             onMessage={(e) => {
               const msg = e.nativeEvent.data;
-              if (msg.startsWith('fail:')) log.warn('pdf render failed', { reason: msg.slice(5) });
+              if (msg.startsWith('fail:')) {
+                if (msg === 'fail:webview-outdated') setOutdatedWebView(true);
+                log.warn('pdf render failed', { reason: msg.slice(5) });
+              }
               else if (msg.startsWith('net:')) log.warn('pdf transfer stopped', { reason: msg.slice(4) });
               else log.info('pdf rendered', { pages: msg.slice(3) });
             }}
@@ -211,6 +222,7 @@ function ReaderContent() {
           />
 
           <Watermark payload={ticket.watermark} width={width} height={height} active />
+          {outdatedWebView ? <WebViewUpdatePrompt /> : null}
         </View>
       </SecureContentView>
     </>
