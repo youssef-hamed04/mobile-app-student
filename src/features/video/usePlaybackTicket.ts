@@ -85,6 +85,17 @@ export function usePlaybackTicket(
   const [error, setError] = React.useState<ApiError | null>(null);
   const [nonce, setNonce] = React.useState(0);
 
+  // A new request (first mount, another video, a reload) starts from
+  // `authorizing` with the previous outcome cleared. Adjusted while rendering:
+  // an effect would first commit one frame of the old outcome.
+  const request = videoId && enabled ? `${videoId}:${nonce}` : null;
+  const [currentRequest, setCurrentRequest] = React.useState<string | null>(null);
+  if (request !== currentRequest) {
+    setCurrentRequest(request);
+    setPhase(request ? 'authorizing' : 'idle');
+    setError(null);
+  }
+
   const positionRef = React.useRef(0);
   const watchedDeltaRef = React.useRef(0);
   const ticketRef = React.useRef<PlaybackTicket | null>(null);
@@ -109,9 +120,6 @@ export function usePlaybackTicket(
 
     const controller = new AbortController();
     let cancelled = false;
-
-    setPhase('authorizing');
-    setError(null);
 
     void (async () => {
       // Refuse before even asking the server when the device cannot render

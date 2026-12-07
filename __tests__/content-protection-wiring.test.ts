@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { applyRate } from '@/features/video/playerLifecycle';
+
 /**
  * App-wide content protection wiring.
  *
@@ -179,16 +181,23 @@ describe('playback speed keeps the voice pitch', () => {
 
   it('sets preservesPitch before the rate when a native player is created', () => {
     const setup = player.slice(player.indexOf('const configurePlayer'));
-    const pitch = setup.indexOf('p.preservesPitch = true');
-    const rate = setup.indexOf('p.playbackRate = ');
-    expect(pitch).toBeGreaterThan(-1);
-    expect(rate).toBeGreaterThan(pitch);
+    expect(setup).toMatch(/^[^}]*applyRate\(p, usePlayerStore\.getState\(\)\.rate\);/);
+
+    const writes: string[] = [];
+    const native = {
+      set preservesPitch(v: boolean) {
+        writes.push(`pitch ${v}`);
+      },
+      set playbackRate(v: number) {
+        writes.push(`rate ${v}`);
+      },
+    };
+    applyRate(native as never, 1.5);
+    expect(writes).toEqual(['pitch true', 'rate 1.5']);
   });
 
   it('re-applies pitch correction whenever the speed changes', () => {
-    expect(player).toMatch(
-      /player\.preservesPitch = true;\s*player\.playbackRate = rate;/
-    );
+    expect(player).toMatch(/applyRate\(player, rate\);\s*\}, \[player, rate\]\);/);
   });
 });
 

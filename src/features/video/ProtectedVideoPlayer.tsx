@@ -34,9 +34,11 @@ import { aspectFromTrack, isImmersive, surfaceFor } from './layout';
 import {
   PlayerRetirement,
   afterNextFrames,
+  applyRate,
   nextPlayIntent,
   safeRemove,
   safely,
+  seekTo,
   startHotSwap,
 } from './playerLifecycle';
 import { buildPlayerSource } from './source';
@@ -135,7 +137,7 @@ export function ProtectedVideoPlayer({
   const wasPlayingRef = React.useRef(false);
   /** Mirror of the `playing` state, readable inside listeners without a re-subscribe. */
   const playingRef = React.useRef(false);
-  const appliedResume = React.useRef(false);
+  const [resumeDecided, setResumeDecided] = React.useState(false);
 
   // ---- authorization ----------------------------------------------------
 
@@ -238,12 +240,7 @@ export function ProtectedVideoPlayer({
   // segment fetched while the picture is frozen) therefore happens off-screen.
   const configurePlayer = React.useCallback((p: VideoPlayer) => {
     p.timeUpdateEventInterval = 1;
-    // Time-stretch instead of resample when the speed changes. expo-video
-    // defaults this to false on Android (true on iOS), which raised the
-    // lecturer's voice with the speed. Set before the rate: the Android rate
-    // setter derives the pitch from the current value.
-    p.preservesPitch = true;
-    p.playbackRate = usePlayerStore.getState().rate;
+    applyRate(p, usePlayerStore.getState().rate);
     p.staysActiveInBackground = false;
     p.showNowPlayingNotification = false;
     // iOS: no AirPlay video routing. AVPlayer allows it by default, and a
@@ -303,6 +300,8 @@ export function ProtectedVideoPlayer({
     play: boolean;
     /** Swap time; a restore still pending long after it is applied blind. */
     since: number;
+    /** From the last visit, not from this one: never lands at the very end. */
+    saved?: boolean;
   } | null>(null);
   const loadedSourceRef = React.useRef<VideoSource | null>(null);
   /** The source whose ending was already reported: a lesson ends once. */
@@ -330,9 +329,15 @@ export function ProtectedVideoPlayer({
     const p = playerRef.current;
     if (!restore || !p) return;
     pendingRestoreRef.current = null;
-    settleRef.current = { position: restore.position, until: Date.now() + 4_000 };
+    // A position saved at the end of a very short lesson would end it again at
+    // once (`playToEnd` closes the screen), so that one starts over.
+    const atEnd =
+      restore.saved &&
+      restore.position >= safely(() => p.duration || 0, 0) - RESUME_IGNORE_TAIL_SECONDS;
+    const target = atEnd ? 0 : restore.position;
+    settleRef.current = { position: target, until: Date.now() + 4_000 };
     try {
-      p.currentTime = restore.position;
+      seekTo(p, target);
       if (restore.play) p.play();
     } catch (e) {
       log.warn('restore after source swap failed', { e: String((e as Error)?.message ?? e) });
@@ -386,6 +391,7 @@ export function ProtectedVideoPlayer({
   React.useEffect(() => {
     if (!player || !source || source === loadedSourceRef.current) return;
     const isSwap = loadedSourceRef.current !== null;
+    const savedStart = ticket?.resumePositionSeconds ?? 0;
     loadedSourceRef.current = source;
 
     const previousContext = loadedContextRef.current;
@@ -452,6 +458,16 @@ export function ProtectedVideoPlayer({
       const play = carried ? carried.play : wasPlayingRef.current;
       pendingRestoreRef.current =
         position > 0 || play ? { position, play, since: Date.now() } : null;
+    } else if (savedStart > 0 && savedStart <= RESUME_PROMPT_MIN_SECONDS) {
+      // Too early to ask about (see "resume" below): continue there silently.
+      // Through the restore, because a seek handed to a player that is still
+      // loading is dropped.
+      pendingRestoreRef.current = {
+        position: savedStart,
+        play: false,
+        since: Date.now(),
+        saved: true,
+      };
     }
 
     let cancelled = false;
@@ -527,7 +543,12 @@ export function ProtectedVideoPlayer({
         }
         if (status === 'readyToPlay') {
           setPlayerFailed(false);
-          setDuration(player.duration || 0);
+          // Every source of this screen is the same lesson, so a length once
+          // known stays. While a renewed source loads the player has none (0,
+          // or Android's huge negative "unset"), and taking that shrank the
+          // seek bar to one second: a tap in its middle restarted the lesson.
+          const length = player.duration;
+          if (length > 0) setDuration(length);
           setActiveQualityLabel(
             preferredQuality === 'auto' ? null : preferredQuality
           );
@@ -626,42 +647,25 @@ export function ProtectedVideoPlayer({
   // Keep playback rate in sync with the persisted preference.
   React.useEffect(() => {
     if (!player) return;
-    player.preservesPitch = true;
-    player.playbackRate = rate;
+    applyRate(player, rate);
   }, [player, rate]);
 
   // ---- resume ------------------------------------------------------------
 
-  React.useEffect(() => {
-    if (!ticket || appliedResume.current) return;
-
-    const resumeAt = ticket.resumePositionSeconds;
-
-    // Already watched to the end last time. Seeking there again puts the player
-    // on a timeline that is over before it starts: expo-video reports
-    // `playToEnd` at once, which closes the screen, so a finished lesson could
-    // never be reopened. Start it over instead — the saved position has served
-    // its purpose.
-    if (duration > 0 && resumeAt >= duration - RESUME_IGNORE_TAIL_SECONDS) {
-      if (player) player.currentTime = 0;
-      appliedResume.current = true;
-      return;
+  // Decided once, from the first grant of this screen: a rotated ticket carries
+  // a newer saved position, which is not a reason to ask again. Adjusted while
+  // rendering rather than in an effect, so the prompt is there in the first
+  // frame the player is.
+  if (ticket && !resumeDecided) {
+    setResumeDecided(true);
+    // Far enough in to be worth asking about - never auto-jump, because
+    // silently skipping content the student wanted to rewatch is worse than one
+    // extra tap. The duration is not known yet; `acceptResume` starts a lesson
+    // that was already watched to its end over again.
+    if (ticket.resumePositionSeconds > RESUME_PROMPT_MIN_SECONDS) {
+      setResumePrompt(ticket.resumePositionSeconds);
     }
-
-    if (
-      resumeAt > RESUME_PROMPT_MIN_SECONDS &&
-      (duration === 0 || resumeAt < duration - RESUME_IGNORE_TAIL_SECONDS)
-    ) {
-      // Far enough in to be worth asking about — never auto-jump, because
-      // silently skipping content the student wanted to rewatch is worse
-      // than one extra tap.
-      setResumePrompt(resumeAt);
-    } else if (resumeAt > 0 && player) {
-      player.currentTime = resumeAt;
-    }
-
-    appliedResume.current = true;
-  }, [ticket, duration, player]);
+  }
 
   const acceptResume = () => {
     const p = playerRef.current;
@@ -672,7 +676,7 @@ export function ProtectedVideoPlayer({
       const atEnd =
         duration > 0 && resumePrompt >= duration - RESUME_IGNORE_TAIL_SECONDS;
       safely(() => {
-        p.currentTime = atEnd ? 0 : resumePrompt;
+        seekTo(p, atEnd ? 0 : resumePrompt);
       }, undefined);
     }
     setResumePrompt(null);
@@ -683,7 +687,7 @@ export function ProtectedVideoPlayer({
     setResumePrompt(null);
     const p = playerRef.current;
     safely(() => {
-      if (p) p.currentTime = 0;
+      if (p) seekTo(p, 0);
       p?.play();
     }, undefined);
   };
@@ -915,9 +919,7 @@ export function ProtectedVideoPlayer({
   const onSeek = (v: number) => {
     bumpControls();
     const p = playerRef.current;
-    safely(() => {
-      p.currentTime = v;
-    }, undefined);
+    safely(() => seekTo(p, v), undefined);
   };
   const onSeekBy = (delta: number) => {
     bumpControls();

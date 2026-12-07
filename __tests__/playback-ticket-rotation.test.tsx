@@ -271,4 +271,41 @@ describe('usePlaybackTicket: rotation keeps one play and a continuous heartbeat'
     expect(result.current.ticket?.ticketId).toBe('t2');
     expect(mockRequestTicket).toHaveBeenCalledTimes(2);
   });
+
+  it('a new request starts clean: no frame shows the previous video\'s refusal', async () => {
+    mockRequestTicket.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'X' }));
+    const seen: { videoId: string; phase: string; error: boolean }[] = [];
+    const { rerender, result } = renderHook(
+      ({ videoId, enabled }: { videoId: string; enabled: boolean }) => {
+        const state = usePlaybackTicket(videoId, { enabled });
+        React.useLayoutEffect(() => {
+          seen.push({ videoId, phase: state.phase, error: state.error !== null });
+        });
+        return state;
+      },
+      { wrapper, initialProps: { videoId: 'video-1', enabled: true } }
+    );
+    await act(async () => {
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(result.current.phase).toBe('denied');
+
+    mockRequestTicket.mockImplementation(async () => ticket(2, Date.now()));
+    rerender({ videoId: 'video-2', enabled: true });
+    expect(seen.find((s) => s.videoId === 'video-2')).toEqual({
+      videoId: 'video-2',
+      phase: 'authorizing',
+      error: false,
+    });
+    await act(async () => {
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(result.current.ticket?.ticketId).toBe('t2');
+    expect(mockRequestTicket).toHaveBeenCalledTimes(2);
+
+    rerender({ videoId: 'video-2', enabled: false });
+    expect(result.current.phase).toBe('idle');
+    expect(result.current.ticket).toBeNull();
+    expect(mockRelease).toHaveBeenLastCalledWith('t2');
+  });
 });

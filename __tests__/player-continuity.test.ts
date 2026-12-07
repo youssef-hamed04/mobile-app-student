@@ -75,7 +75,7 @@ describe('ProtectedVideoPlayer keeps one native player across source swaps', () 
     const swap = player.slice(player.indexOf('const isSwap ='));
     expect(swap).toMatch(/position > 0 \|\| play \? \{ position, play, since: Date\.now\(\) \} : null/);
     const apply = player.slice(player.indexOf('const applyRestore'));
-    expect(apply).toMatch(/p\.currentTime = restore\.position;\s*if \(restore\.play\) p\.play\(\);/);
+    expect(apply).toMatch(/seekTo\(p, target\);\s*if \(restore\.play\) p\.play\(\);/);
     const ready = player.slice(player.indexOf("if (status === 'readyToPlay')"));
     expect(ready).toMatch(/applyRestore\(\);/);
   });

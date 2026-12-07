@@ -57,14 +57,17 @@ export function SectionAccordion({
     return new Set(initial ? [initial] : []);
   });
 
-  // Auto-expand the section containing the lesson being watched.
-  React.useEffect(() => {
-    if (!activeLessonId) return;
-    const owner = sections.find((s) =>
-      s.lessons.some((l) => l.id === activeLessonId)
-    );
-    if (owner) setExpanded((prev) => new Set(prev).add(owner.id));
-  }, [activeLessonId, sections]);
+  // Auto-expand the section containing the lesson being watched, once per
+  // lesson: every refetch of the course brings new section objects, and
+  // expanding on those re-opened a section the student had just closed.
+  const [revealedLessonId, setRevealedLessonId] = React.useState<string | null>(null);
+  if (activeLessonId && activeLessonId !== revealedLessonId) {
+    const owner = sections.find((s) => s.lessons.some((l) => l.id === activeLessonId));
+    if (owner) {
+      setRevealedLessonId(activeLessonId);
+      setExpanded((prev) => new Set(prev).add(owner.id));
+    }
+  }
 
   const toggle = (id: string) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
