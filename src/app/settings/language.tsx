@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Alert } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Icon } from '@/components/ui/Icon';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
@@ -50,7 +51,7 @@ export default function LanguageScreen() {
   };
 
   return (
-    <Screen scroll={false} padded={false} edges={['top']}>
+    <Screen scroll={false} padded={false} edges={SCREEN_EDGES_WITH_BOTTOM}>
       <AppBar title={t('settings.language')} />
 
       <Screen hideNetworkBanner edges={[]} contentClassName="pt-4">

@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
+import { SCREEN_EDGES } from '@/components/layout/safe-edges';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Chip, ChipRow } from '@/components/ui/Chip';
@@ -121,7 +122,7 @@ export default function NotificationsScreen() {
   );
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+    <SafeAreaView edges={SCREEN_EDGES} className="flex-1 bg-background">
       <NetworkBanner />
 
       <View className="flex-row items-center justify-between px-4 pb-1 pt-2">

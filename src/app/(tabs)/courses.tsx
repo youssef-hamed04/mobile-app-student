@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
+import { SCREEN_EDGES } from '@/components/layout/safe-edges';
 import { IconButton } from '@/components/ui/Button';
 import { Chip, ChipRow } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -89,7 +90,7 @@ export default function CoursesScreen() {
   );
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+    <SafeAreaView edges={SCREEN_EDGES} className="flex-1 bg-background">
       <NetworkBanner />
 
       <View className="flex-row items-center justify-between px-4 pb-1 pt-2">

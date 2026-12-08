@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 
 import { resetQueryCache } from '@/api/query-client';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
@@ -51,7 +52,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen scroll={false} padded={false} edges={['top']}>
+    <Screen scroll={false} padded={false} edges={SCREEN_EDGES_WITH_BOTTOM}>
       <AppBar title={t('settings.title')} />
 
       <Screen hideNetworkBanner edges={[]} contentClassName="pt-4">

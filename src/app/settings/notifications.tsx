@@ -5,6 +5,7 @@ import { api } from '@/api/client';
 import { Endpoints } from '@/api/endpoints';
 import { qk } from '@/api/query-keys';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
 import { Spinner } from '@/components/ui/Spinner';
@@ -76,7 +77,7 @@ export default function NotificationSettingsScreen() {
   };
 
   return (
-    <Screen scroll={false} padded={false} edges={['top']}>
+    <Screen scroll={false} padded={false} edges={SCREEN_EDGES_WITH_BOTTOM}>
       <AppBar title={t('settings.notifications')} />
 
       <Screen hideNetworkBanner edges={[]} contentClassName="pt-4">

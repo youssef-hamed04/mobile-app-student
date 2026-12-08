@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { AppBar } from '@/components/layout/AppBar';
+import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody } from '@/components/ui/Card';
@@ -40,7 +41,7 @@ export default function LessonScreen() {
 
   if (query.isLoading) {
     return (
-      <SafeAreaView edges={['top']} className="flex-1 bg-background">
+      <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
         <AppBar />
         <View className="gap-3 p-4">
           <Skeleton height={190} rounded="md" />
@@ -54,7 +55,7 @@ export default function LessonScreen() {
 
   if (query.isError || !lesson) {
     return (
-      <SafeAreaView edges={['top']} className="flex-1 bg-background">
+      <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
         <AppBar />
         <ErrorState
           error={query.error}
@@ -88,7 +89,7 @@ export default function LessonScreen() {
   });
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+    <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
       <NetworkBanner />
       <AppBar title={lesson.title} subtitle={t('lesson.lesson')} />
 
