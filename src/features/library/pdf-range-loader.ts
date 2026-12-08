@@ -29,6 +29,14 @@
  * deliver anyway is left to the stream rather than paying for a request;
  * anything further away is fetched on its own, ahead of the stream.
  *
+ * Until the document opens, those separate ranges may use a tenth of the file
+ * at most. They share the connection with the stream, which delivers the same
+ * bytes again. Page 1 of a well-formed file needs a few; a file whose page
+ * objects are spread throughout makes pdf.js walk all of it, and on a slow
+ * network that fetched the document twice. Past the limit the stream brings
+ * the rest, so such a file opens at most about a tenth later than a plain
+ * download.
+ *
  * The stream is one request on purpose. The signed URL lives five minutes and
  * the edge checks it when a request starts, not while bytes flow. Fetching the
  * file as many small ranges would make pages beyond the first few minutes fail
@@ -63,6 +71,7 @@ var __swRange = (function () {
   var RANGE_RETRIES = 2;
   var STREAM_RETRIES = 3;
   var MAX_WAIT_MS = 1500;
+  var OPENING_SHARE = 0.1; // of the file, in separate ranges before it opens
 
   function noop() {}
 
@@ -119,6 +128,8 @@ var __swRange = (function () {
     var streamStart = 0;
     var latency = 2000;      // ms before the stream's first answer; measured below
     var parked = [];         // ranges left to the stream
+    var opening = true;      // pdf.js has not opened the document yet
+    var spent = 0;           // bytes asked for separately while opening
 
     // Fetch Priority: what page 1 is waiting for goes ahead of the bulk of
     // the file. A WebView without the hint ignores it.
@@ -134,13 +145,17 @@ var __swRange = (function () {
       });
     }
 
+    function opened() {
+      opening = false;
+    }
+
     function stop() {
       stopped = true;
       if (controller) controller.abort();
     }
 
     function handle(open) {
-      return { open: open, stop: stop };
+      return { open: open, opened: opened, stop: stop };
     }
 
     if (!o.fetch) {
@@ -295,6 +310,12 @@ var __swRange = (function () {
       });
     }
 
+    // At least one chunk, so a small file can still fetch what page 1 needs.
+    function overBudget(size) {
+      return opening && streamState === 'running' &&
+        spent > 0 && spent + size > Math.max(chunk, total * OPENING_SHARE);
+    }
+
     function requestDataRange(begin, end) {
       // Already handed to pdf.js by the stream, and about to land there.
       if (stopped || end <= streamed) return;
@@ -303,10 +324,11 @@ var __swRange = (function () {
         Promise.resolve().then(function () { if (!stopped) answer(begin, bytes); });
         return;
       }
-      if (streamWillBringSoon(end)) {
+      if (streamWillBringSoon(end) || overBudget(end - begin)) {
         parked.push([begin, end]);
         return;
       }
+      if (opening) spent += end - begin;
       fetchRange(begin, end, 0);
     }
 

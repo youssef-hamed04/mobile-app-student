@@ -29,6 +29,7 @@ interface Opened {
 }
 interface Session {
   open(Transport?: unknown): Promise<Opened>;
+  opened(): void;
   stop(): void;
 }
 interface RangeApi {
@@ -277,6 +278,59 @@ describe('pdf range loader', () => {
     server.release();
     await settle();
     expect(joined(t.progressive)).toEqual(server.file);
+  });
+
+  // A document whose index is spread through the file makes pdf.js walk it
+  // chunk by chunk before it opens. On a slow network every step went ahead of
+  // the stream, so the file arrived twice: 86% later than a plain download at
+  // 200 KB/s for a 10 MB file.
+  it('spends at most a tenth of the file on separate ranges before the document opens', async () => {
+    const server = edge(100_000, { holdStream: true });
+    const t = (await api.begin(opts(server)).open(FakeTransport)).source.range!;
+
+    for (let at = 5000; at < 95_000; at += 2000) t.requestDataRange(at, at + 1000);
+    await settle();
+
+    expect(rangesOf(server).slice(2)).toHaveLength(10); // 10 chunks of 1000 = 10% of the file
+    server.release(); // the stream brings the rest
+    await settle();
+    expect(joined(t.progressive)).toEqual(server.file);
+    expect(server.calls).toHaveLength(12);
+  });
+
+  it('still fetches one range ahead in a small file, where a tenth is less than a chunk', async () => {
+    const server = edge(8000, { holdStream: true });
+    const t = (await api.begin(opts(server)).open(FakeTransport)).source.range!;
+    t.requestDataRange(3000, 4000);
+    t.requestDataRange(5000, 6000);
+    await settle();
+    expect(rangesOf(server).slice(2)).toEqual(['bytes=3000-3999']);
+    server.release();
+  });
+
+  it('fetches whatever the student scrolls to once the document is open', async () => {
+    const server = edge(100_000, { holdStream: true });
+    const session = api.begin(opts(server));
+    const t = (await session.open(FakeTransport)).source.range!;
+    for (let at = 5000; at < 45_000; at += 2000) t.requestDataRange(at, at + 1000);
+    await settle();
+    session.opened();
+    t.requestDataRange(80_000, 81_000);
+    await settle();
+    expect(rangesOf(server)).toContain('bytes=80000-80999');
+    server.release();
+  });
+
+  it('fetches the ranges it left to the stream if the stream is lost', async () => {
+    const server = edge(100_000, { deny: (range) => (range === 'bytes=1000-' ? 403 : null) });
+    let lose: () => void = () => undefined;
+    const fetch = streamThen(server, 1000, () => new Promise((_, reject) => (lose = () => reject(new TypeError('lost')))));
+    const t = (await api.begin(opts(server, { fetch })).open(FakeTransport)).source.range!;
+    for (let at = 5000; at < 45_000; at += 2000) t.requestDataRange(at, at + 1000); // 20 ranges
+    await settle();
+    lose();
+    await settle();
+    expect(t.ranges).toHaveLength(20);
   });
 
   it('judges "soon" by how fast the stream is actually arriving', async () => {

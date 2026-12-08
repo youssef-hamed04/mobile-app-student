@@ -201,7 +201,11 @@ ${PDF_PAGE_LOOP_SCRIPT}
   });
 
   Promise.all([workerReady(), __swLoad.open(pdfjsLib.PDFDataRangeTransport)]).then(function (ready) {
-    return Promise.all([pdfjsLib.getDocument(ready[1].source).promise, watermarkImage]);
+    var opened = pdfjsLib.getDocument(ready[1].source).promise.then(function (doc) {
+      __swLoad.opened();
+      return doc;
+    });
+    return Promise.all([opened, watermarkImage]);
   }).then(function (loaded) {
     var doc = loaded[0];
     var image = loaded[1];
