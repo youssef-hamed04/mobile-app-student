@@ -3,6 +3,7 @@ import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { loadError } from '@/api/load-error';
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { AppBar } from '@/components/layout/AppBar';
 import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
@@ -53,12 +54,12 @@ export default function LessonScreen() {
     );
   }
 
-  if (query.isError || !lesson) {
+  if (loadError(query) || !lesson) {
     return (
       <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
         <AppBar />
         <ErrorState
-          error={query.error}
+          error={loadError(query)}
           onRetry={() => void query.refetch()}
           onSecondary={() => router.back()}
           secondaryLabel={t('common.back')}

@@ -4,6 +4,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { loadError } from '@/api/load-error';
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { SCREEN_EDGES } from '@/components/layout/safe-edges';
 import { Chip, ChipRow } from '@/components/ui/Chip';
@@ -92,8 +93,8 @@ export default function MyCoursesScreen() {
           <CardSkeleton />
           <CardSkeleton />
         </View>
-      ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      ) : loadError(query) ? (
+        <ErrorState error={loadError(query)} onRetry={() => void query.refetch()} />
       ) : (
         <FlashList
           data={filtered}

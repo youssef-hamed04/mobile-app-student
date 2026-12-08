@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 import { asApiError } from '@/api/errors';
+import { loadError } from '@/api/load-error';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -128,8 +129,8 @@ function JoinSheetBody({
         <View className="items-center py-8">
           <Spinner label={t('common.loading')} />
         </View>
-      ) : options.error ? (
-        <ErrorState error={options.error} onRetry={() => void options.refetch()} compact />
+      ) : loadError(options) ? (
+        <ErrorState error={loadError(options)} onRetry={() => void options.refetch()} compact />
       ) : !data ? null : (
         <View className="gap-4">
           <Text variant="caption" tone="muted">

@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { loadError } from '@/api/load-error';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -64,11 +65,11 @@ export default function HomeScreen() {
 
   if (feed.isLoading) return <HomeSkeleton greeting={greeting} libraryEntry={libraryEntry} />;
 
-  if (feed.isError) {
+  if (loadError(feed)) {
     return (
       <Screen>
         {libraryEntry}
-        <ErrorState error={feed.error} onRetry={() => void feed.refetch()} />
+        <ErrorState error={loadError(feed)} onRetry={() => void feed.refetch()} />
       </Screen>
     );
   }

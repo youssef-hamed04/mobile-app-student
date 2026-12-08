@@ -5,6 +5,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { loadError } from '@/api/load-error';
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { AppBar } from '@/components/layout/AppBar';
 import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
@@ -123,8 +124,8 @@ export default function LibraryScreen() {
           <CardSkeleton />
           <CardSkeleton />
         </View>
-      ) : active.isError ? (
-        <ErrorState error={active.error} onRetry={() => void active.refetch()} />
+      ) : loadError(active) ? (
+        <ErrorState error={loadError(active)} onRetry={() => void active.refetch()} />
       ) : tab === 'browse' ? (
         <FlashList
           keyboardShouldPersistTaps="handled"
