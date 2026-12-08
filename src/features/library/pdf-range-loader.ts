@@ -44,7 +44,10 @@
  * file as many small ranges would make pages beyond the first few minutes fail
  * with "expired"; one stream that started inside the window runs to the end,
  * as the single download did. An interrupted stream resumes from the last byte
- * it received, while the grant still allows it.
+ * it received, while the grant still allows it: when the network is away it
+ * keeps asking for about as long as the URL is valid. If the download is over
+ * and pdf.js still needs part of the file, onLost says so, and the page can
+ * tell the student instead of loading forever.
  *
  * Nothing about the grant changes: every request is the same signed URL with
  * the same headers, nothing is cached (the edge sends no-store and the WebView
@@ -72,6 +75,8 @@ export const PDF_RANGE_LOADER_SCRIPT = `
 var __swRange = (function () {
   var RANGE_RETRIES = 2;
   var STREAM_RETRIES = 3;
+  var RESUME_WAIT_MS = 5000;
+  var RESUME_RETRIES = 60; // with RESUME_WAIT_MS, the signed URL's five minutes
   var MAX_WAIT_MS = 1500;
   var SMALL_FILE_CHUNKS = 12; // up to this size the stream alone is enough
   var OPENING_SHARE = 0.1; // of the file, in separate ranges before it opens
@@ -98,6 +103,17 @@ var __swRange = (function () {
   // range is final.
   function retryable(e) {
     return !e || !e.status || e.status >= 500;
+  }
+
+  // No answer at all, as opposed to one the edge or this loader refused.
+  function networkLost(e) {
+    return !(e && (e.status || e.badAnswer));
+  }
+
+  function badAnswer(what) {
+    var e = new Error(what);
+    e.badAnswer = true;
+    return e;
   }
 
   function describe(e) {
@@ -157,8 +173,21 @@ var __swRange = (function () {
       if (controller) controller.abort();
     }
 
+    // Nothing is left that could bring what pdf.js is waiting for.
+    var lostReason = null;
+    var lostListener = null;
+    function lost(e) {
+      if (lostReason !== null) return;
+      lostReason = describe(e);
+      if (lostListener) lostListener(lostReason);
+    }
+    function onLost(cb) {
+      lostListener = cb;
+      if (lostReason !== null) cb(lostReason);
+    }
+
     function handle(open) {
-      return { open: open, opened: opened, stop: stop };
+      return { open: open, opened: opened, onLost: onLost, stop: stop };
     }
 
     if (!o.fetch) {
@@ -214,7 +243,7 @@ var __swRange = (function () {
         if (!span || span.start !== from || (total !== null && span.total !== total)) {
           discard(res);
           if (!settled) { decide(true, { unusable: true }); return 'none'; }
-          throw new Error('bad-range');
+          throw badAnswer('bad-range');
         }
         if (!settled) latency = Math.max(250, now() - asked);
         total = span.total;
@@ -235,12 +264,15 @@ var __swRange = (function () {
         return next();
       }).then(function (outcome) {
         if (stopped || outcome === 'none') return;
-        if (streamed < total) throw new Error('short-stream');
+        if (streamed < total) throw badAnswer('short-stream');
         finishStream();
       }).catch(function (e) {
         if (stopped) return;
-        if (retryable(e) && attempt < STREAM_RETRIES) {
-          wait(1000 * Math.pow(2, attempt)).then(function () { pump(attempt + 1); });
+        // Once the download has begun, a network that went away is waited for.
+        // Before that the student is told quickly, and can try again.
+        var most = settled && networkLost(e) ? RESUME_RETRIES : STREAM_RETRIES;
+        if (retryable(e) && attempt < most) {
+          wait(Math.min(1000 * Math.pow(2, attempt), RESUME_WAIT_MS)).then(function () { pump(attempt + 1); });
         } else if (!settled) {
           decide(false, e);
         } else {
@@ -309,6 +341,8 @@ var __swRange = (function () {
           wait(500 * (attempt + 1)).then(function () { fetchRange(begin, end, attempt + 1); });
         } else {
           note('range:' + describe(e));
+          // The stream still brings it, or asks again if it fails.
+          if (streamState === 'running') parked.push([begin, end]); else lost(e);
         }
       });
     }

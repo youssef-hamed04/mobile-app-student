@@ -193,6 +193,15 @@ ${PDF_PAGE_LOOP_SCRIPT}
   var watermarkText = ${watermarkText};
   var watermarkImage = __swWatermark.loadImage(${watermarkImage}, ${PDF_WATERMARK_LOAD_TIMEOUT_MS});
 
+  // The download ended for good while page 1 still needed part of it. Without
+  // this the page said it was opening the document and never stopped.
+  var drawn = false;
+  __swLoad.onLost(function (reason) {
+    if (drawn) return;
+    __swLoad.stop();
+    fail('net-' + reason);
+  });
+
   // Leaving the reader: stop every transfer and give every canvas back.
   var reader = null;
   window.addEventListener('pagehide', function () {
@@ -249,6 +258,7 @@ ${PDF_PAGE_LOOP_SCRIPT}
         if (msg.indexOf('fail:') === 0) fail(msg.slice(5)); else report(msg);
       },
       onFirstPage: function () {
+        drawn = true;
         status.textContent = '';
         report('ok:' + doc.numPages);
       },
