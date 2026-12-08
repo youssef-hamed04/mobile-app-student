@@ -207,7 +207,7 @@ describe('pdf range loader', () => {
   });
 
   it('starts the whole file at once, and asks for its end only once that has answered', async () => {
-    const server = edge(10_000, { holdStream: true });
+    const server = edge(20_000, { holdStream: true });
     api.begin(opts(server));
 
     // Synchronously, before pdf.js exists: the old download and nothing else.
@@ -217,7 +217,7 @@ describe('pdf range loader', () => {
   });
 
   it('hands pdf.js the file as it streams, sized from the first answer', async () => {
-    const server = edge(10_000, { holdStream: true });
+    const server = edge(20_000, { holdStream: true });
     const session = api.begin(opts(server));
     const opening = session.open(FakeTransport);
     server.release();
@@ -226,10 +226,10 @@ describe('pdf range loader', () => {
     expect(opened.mode).toBe('range');
     const t = opened.source.range!;
     expect(t).toBeInstanceOf(FakeTransport);
-    expect(t.length).toBe(10_000);
+    expect(t.length).toBe(20_000);
     expect(t.initialData).toBeNull();
     expect(t.progressiveDone).toBe(false);
-    expect(opened.source.length).toBe(10_000);
+    expect(opened.source.length).toBe(20_000);
     expect(opened.source.rangeChunkSize).toBe(C);
     await settle();
     expect(joined(t.progressive)).toEqual(server.file);
@@ -246,20 +246,32 @@ describe('pdf range loader', () => {
     expect(opened.source.data).toEqual(server.file);
   });
 
+  it('leaves the end of a small file to the stream, which would deliver it twice otherwise', async () => {
+    // A 616 KB handout was downloaded with 512 KB on top: the end-of-file
+    // request alone. Up to 12 chunks (3 MB) the stream is enough.
+    const small = edge(12 * C, { holdStream: true });
+    await api.begin(opts(small)).open(FakeTransport);
+    expect(rangesOf(small)).toEqual(['bytes=0-']);
+
+    const larger = edge(13 * C, { holdStream: true });
+    await api.begin(opts(larger)).open(FakeTransport);
+    expect(rangesOf(larger)).toEqual(['bytes=0-', 'bytes=-2000']);
+  });
+
   it('answers the end of the file from memory, without another request', async () => {
-    const server = edge(10_000, { holdStream: true });
+    const server = edge(20_000, { holdStream: true });
     const session = api.begin(opts(server));
     const opening = session.open(FakeTransport);
     const t = (await opening).source.range!;
 
-    t.requestDataRange(9000, 10_000);
-    t.requestDataRange(8000, 9000);
+    t.requestDataRange(19_000, 20_000);
+    t.requestDataRange(18_000, 19_000);
     await settle();
 
     expect(server.calls).toHaveLength(2);
     expect(t.ranges).toEqual([
-      [9000, server.file.slice(9000, 10_000)],
-      [8000, server.file.slice(8000, 9000)],
+      [19_000, server.file.slice(19_000, 20_000)],
+      [18_000, server.file.slice(18_000, 19_000)],
     ]);
   });
 
@@ -304,7 +316,7 @@ describe('pdf range loader', () => {
     t.requestDataRange(3000, 4000);
     t.requestDataRange(5000, 6000);
     await settle();
-    expect(rangesOf(server).slice(2)).toEqual(['bytes=3000-3999']);
+    expect(rangesOf(server).slice(1)).toEqual(['bytes=3000-3999']);
     server.release();
   });
 
@@ -357,7 +369,7 @@ describe('pdf range loader', () => {
   });
 
   it('puts what page 1 waits for ahead of the bulk of the file', async () => {
-    const server = edge(10_000, { holdStream: true });
+    const server = edge(20_000, { holdStream: true });
     api.begin(opts(server));
     await settle();
     const priorities = server.fetch.mock.calls.map(([, init]) => [init.headers.Range, (init as { priority?: string }).priority]);
@@ -383,7 +395,7 @@ describe('pdf range loader', () => {
   });
 
   it('resumes an interrupted stream from the last byte it received', async () => {
-    const server = edge(10_000);
+    const server = edge(20_000);
     const fetch = streamThen(server, 3000, () => Promise.reject(new TypeError('network lost')));
     const session = api.begin(opts(server, { fetch }));
     const t = (await session.open(FakeTransport)).source.range!;
