@@ -4,6 +4,7 @@ import {
   PDF_MAX_LIVE_PAGES,
   PDF_PAGE_LOOP_SCRIPT,
 } from '@/features/library/pdf-page-loop';
+import { PDF_RANGE_CHUNK_BYTES } from '@/features/library/pdf-range-loader';
 
 /**
  * The reader page's page loop. These run the SAME script string the WebView
@@ -303,6 +304,19 @@ describe('buildPdfHtml', () => {
     expect(html).toContain('var __swPages');
     expect(html).toContain('__swPages.start(');
     expect(html).not.toMatch(/for \(var i = 1; i <= doc\.numPages; i\+\+\)/);
+  });
+
+  it('loads the document in ranges instead of downloading it before page 1', () => {
+    expect(html).toContain('var __swRange');
+    expect(html).toContain(`chunkSize: ${PDF_RANGE_CHUNK_BYTES}`);
+    expect(html).toContain('__swLoad.open(pdfjsLib.PDFDataRangeTransport)');
+    expect(html).toContain('pdfjsLib.getDocument(ready[1].source)');
+    expect(html).not.toContain('getDocument({ url:');
+    // The transfer starts before pdf.js itself is requested, so they overlap.
+    expect(html.indexOf('__swRange.begin(')).toBeGreaterThan(0);
+    expect(html.indexOf('__swRange.begin(')).toBeLessThan(html.indexOf('pdf.min.js'));
+    // ...and stops with the reader.
+    expect(html).toMatch(/addEventListener\('pagehide', function \(\) \{\s*__swLoad\.stop\(\);/);
   });
 
   it('runs as a script: the inline code parses', () => {

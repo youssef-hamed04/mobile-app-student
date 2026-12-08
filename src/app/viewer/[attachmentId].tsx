@@ -194,6 +194,8 @@ function ReaderContent() {
               const msg = e.nativeEvent.data;
               if (msg.startsWith('fail:')) {
                 log.warn('pdf render failed', { attachmentId, reason: msg.slice(5) });
+              } else if (msg.startsWith('net:')) {
+                log.warn('pdf transfer stopped', { attachmentId, reason: msg.slice(4) });
               } else if (msg.startsWith('ok:')) {
                 log.info('pdf rendered', { attachmentId, pages: msg.slice(3) });
               }
