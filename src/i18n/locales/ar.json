@@ -681,7 +681,10 @@
     "pageCount_other": "{{count}} صفحة",
     "androidUnsupportedTitle": "مش قادرين نعرض المستند هنا لسه",
     "androidUnsupportedBody": "قراءة المستندات جوه التطبيق لسه مش متاحة على أندرويد. مشترياتك في أمان — المستند موجود في مكتبتك وهيفتح أول ما ده يجهز.",
-    "readerFailed": "مش قادرين نفتح المستند ده. اتأكد من الاتصال وجرّب تاني."
+    "readerFailed": "مش قادرين نفتح المستند ده. اتأكد من الاتصال وجرّب تاني.",
+    "readerOutdatedWebView": "عارض الويب في الموبايل ده (Android System WebView، أو Chrome في Android 9 والأقدم) قديم ومش بيقدر يعرض المستندات. حدّثه من Google Play وبعدين افتح المستند تاني.",
+    "updateWebView": "حدّث من Google Play",
+    "updateWebViewUnavailable": "مش قادرين نفتح Google Play على الموبايل ده. حدّث Android System WebView أو Chrome من متجر التطبيقات اللي عندك وجرّب تاني."
   },
   "wallet": {
     "title": "الرصيد",

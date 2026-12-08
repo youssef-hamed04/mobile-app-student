@@ -32,6 +32,14 @@ import { PDF_WATERMARK_LOAD_TIMEOUT_MS, PDF_WATERMARK_SCRIPT } from './pdf-water
 
 const PDFJS_VERSION = '3.11.174';
 
+/**
+ * The oldest Chromium the pdf.js build above runs on. 3.11's build targets
+ * Chrome 92 and newer: it calls Array.prototype.at() on the normal path, and
+ * older engines cannot even parse it (`?.`, `??=`). An Android WebView older
+ * than this is told to update rather than to check the connection.
+ */
+export const PDFJS_MIN_CHROME = 92;
+
 const PDFJS_BASE = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}`;
 
 // sha384, computed from the exact files this version serves.
@@ -64,6 +72,8 @@ export interface PdfPageStrings {
   loading: string;
   /** Shown when it could not be rendered at all. */
   failed: string;
+  /** Shown when the device's WebView is too old to run the viewer at all. */
+  outdated: string;
 }
 
 /**
@@ -80,6 +90,7 @@ export function buildPdfHtml(
   const url = scriptJson(documentUrl);
   const loading = JSON.stringify(strings.loading);
   const failed = scriptJson(strings.failed);
+  const outdated = scriptJson(strings.outdated);
   const httpHeaders = scriptJson(headers);
   // The identity is the student's own (editable) name, so it gets the same
   // treatment: neither a quote nor a "</script>" can leave the string.
@@ -109,10 +120,23 @@ export function buildPdfHtml(
 <div id="status">${loading.slice(1, -1)}</div>
 <script>
 ${PDF_RANGE_LOADER_SCRIPT}
+// An Android WebView older than pdf.js supports cannot draw any document. It
+// is recognised by its Chromium version, before anything is downloaded, and
+// by the pdf.js script failing to parse, in case the version is not in the user
+// agent. iOS names no Chromium version and is never judged by it.
+var __swOutdated = (function () {
+  var m = /Chrome\\/(\\d+)\\./.exec((window.navigator && window.navigator.userAgent) || '');
+  return !!m && Number(m[1]) < ${PDFJS_MIN_CHROME};
+})();
+window.addEventListener('error', function (e) {
+  if (e && /\\/pdf\\.min\\.js/.test(String(e.filename)) && /SyntaxError/.test(String(e.message))) {
+    __swOutdated = true;
+  }
+});
 // The document is requested in ranges, so page 1 does not wait for the whole
 // file (see pdf-range-loader.ts). Started here, before pdf.js itself loads,
 // so the two downloads overlap.
-var __swLoad = __swRange.begin({
+var __swLoad = __swOutdated ? null : __swRange.begin({
   url: ${url},
   headers: ${httpHeaders},
   chunkSize: ${PDF_RANGE_CHUNK_BYTES},
@@ -131,6 +155,7 @@ ${PDF_PAGE_LOOP_SCRIPT}
   var pages  = document.getElementById('pages');
   var status = document.getElementById('status');
   var FAILED = ${failed};
+  var OUTDATED = ${outdated};
 
   function report(msg) {
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(msg);
@@ -140,6 +165,12 @@ ${PDF_PAGE_LOOP_SCRIPT}
 
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
+  if (__swOutdated) {
+    if (__swLoad) __swLoad.stop();
+    status.textContent = OUTDATED;
+    report('fail:webview-outdated');
+    return;
+  }
   if (!window.pdfjsLib) { __swLoad.stop(); fail('pdfjs-script-blocked'); return; }
 
   // Cross-origin workers cannot be constructed directly, so the worker is

@@ -167,7 +167,7 @@ describe('burnText (the tiled identity)', () => {
 });
 
 describe('buildPdfHtml', () => {
-  const strings = { loading: 'Opening…', failed: 'Could not open' };
+  const strings = { loading: 'Opening…', failed: 'Could not open', outdated: 'Update WebView' };
 
   it('burns both marks into every page after pdf.js renders it', () => {
     const html = buildPdfHtml('https://cdn.example/doc.pdf?sig=1', strings, {}, {
