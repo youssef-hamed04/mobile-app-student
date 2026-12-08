@@ -173,6 +173,8 @@ export default function LibraryScreen() {
         <FlashList
           keyboardShouldPersistTaps="handled"
           data={mine.data?.items ?? []}
+          // A new item goes first; FlashList would otherwise keep it above the screen.
+          maintainVisibleContentPosition={{ disabled: true }}
           keyExtractor={(item) => item.entitlementId}
           renderItem={({ item }) => (
             <OwnedDocumentRow
