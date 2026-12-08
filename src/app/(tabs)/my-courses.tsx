@@ -97,6 +97,8 @@ export default function MyCoursesScreen() {
       ) : (
         <FlashList
           data={filtered}
+          // A new item goes first; FlashList would otherwise keep it above the screen.
+          maintainVisibleContentPosition={{ disabled: true }}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
