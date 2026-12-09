@@ -88,7 +88,8 @@ export const qk = {
 
   notifications: {
     all: ['notifications'] as const,
-    list: (filters: object) => [...qk.notifications.all, 'list', filters] as const,
+    lists: () => [...qk.notifications.all, 'list'] as const,
+    list: (filters: object) => [...qk.notifications.lists(), filters] as const,
     unread: () => [...qk.notifications.all, 'unread-count'] as const,
     preferences: () => [...qk.notifications.all, 'preferences'] as const,
   },
