@@ -9,7 +9,7 @@ import {
   resetRefreshCooldown,
 } from '@/api/client';
 import { clearTokens, getTokensSync, setTokens } from '@/api/token-store';
-import { SecureKeys, secureGet } from '@/services/secure-storage';
+import * as SecureStorage from '@/services/secure-storage';
 
 /**
  * Regression: the laptop running the emulator woke up on a bad connection and
@@ -111,13 +111,13 @@ describe('a refresh whose reply is lost', () => {
   });
 
   it('saves a received successor together and retries only persistence after a write failure', async () => {
-    const storage = jest.requireActual<typeof import('@/services/secure-storage')>(
+    const storage = jest.requireActual<typeof SecureStorage>(
       '@/services/secure-storage',
     );
     const save = storage.secureSet;
     let rejectNextPair = true;
     const nativeWrite = jest.spyOn(storage, 'secureSet').mockImplementation((key, value) => {
-      if (key === SecureKeys.tokenPair && rejectNextPair) {
+      if (key === SecureStorage.SecureKeys.tokenPair && rejectNextPair) {
         rejectNextPair = false;
         return Promise.reject(new Error('native store unavailable'));
       }
@@ -147,7 +147,7 @@ describe('a refresh whose reply is lost', () => {
 
     await expect(refreshTokens()).rejects.toMatchObject({ code: 'UNKNOWN' });
     expect(getTokensSync()).toBeNull();
-    expect(await secureGet(SecureKeys.tokenPair)).toBeNull();
+    expect(await SecureStorage.secureGet(SecureStorage.SecureKeys.tokenPair)).toBeNull();
   });
 
   it('is not repeated when the server did answer', async () => {

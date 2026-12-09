@@ -1,3 +1,5 @@
+import type * as TokenStore from '@/api/token-store';
+
 const mockStorage = new Map<string, string>();
 
 jest.mock('@/services/secure-storage', () => ({
@@ -15,13 +17,13 @@ describe('token persistence across app starts', () => {
     mockStorage.set('access', 'legacy-access');
     mockStorage.set('refresh', 'legacy-refresh');
     await jest.isolateModulesAsync(async () => {
-      const store = jest.requireActual<typeof import('@/api/token-store')>('@/api/token-store');
+      const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
       await expect(store.hydrateTokens()).resolves.toMatchObject({ refreshToken: 'legacy-refresh' });
       await store.setTokens({ accessToken: 'successor-access', refreshToken: 'successor-refresh' });
     });
 
     await jest.isolateModulesAsync(async () => {
-      const store = jest.requireActual<typeof import('@/api/token-store')>('@/api/token-store');
+      const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
       await expect(store.hydrateTokens()).resolves.toMatchObject({
         accessToken: 'successor-access',
         refreshToken: 'successor-refresh',
@@ -30,7 +32,7 @@ describe('token persistence across app starts', () => {
     });
 
     await jest.isolateModulesAsync(async () => {
-      const store = jest.requireActual<typeof import('@/api/token-store')>('@/api/token-store');
+      const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
       await expect(store.hydrateTokens()).resolves.toBeNull();
     });
   });
@@ -40,7 +42,7 @@ describe('token persistence across app starts', () => {
     mockStorage.set('access', 'legacy-access');
     mockStorage.set('refresh', 'legacy-refresh');
     await jest.isolateModulesAsync(async () => {
-      const store = jest.requireActual<typeof import('@/api/token-store')>('@/api/token-store');
+      const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
       await expect(store.hydrateTokens()).resolves.toBeNull();
     });
   });
