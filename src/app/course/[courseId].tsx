@@ -4,6 +4,7 @@ import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { loadError } from '@/api/load-error';
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { AppBar } from '@/components/layout/AppBar';
 import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
@@ -55,11 +56,11 @@ export default function CourseDetailScreen() {
 
   if (query.isLoading) return <DetailSkeleton />;
 
-  if (query.isError || !course) {
+  if (loadError(query) || !course) {
     return (
       <SafeAreaView edges={SCREEN_EDGES_WITH_BOTTOM} className="flex-1 bg-background">
         <AppBar />
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        <ErrorState error={loadError(query)} onRetry={() => void query.refetch()} />
       </SafeAreaView>
     );
   }

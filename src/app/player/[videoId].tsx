@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as React from 'react';
 import { View } from 'react-native';
 
+import { loadError } from '@/api/load-error';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/Spinner';
 import { useLessonByVideo, useMarkLessonComplete } from '@/features/lessons/hooks';
@@ -44,11 +45,11 @@ export default function PlayerRoute() {
     );
   }
 
-  if (lessonQuery.isError || !lesson?.video) {
+  if (loadError(lessonQuery) || !lesson?.video) {
     return (
       <View className="flex-1 justify-center bg-black">
         <ErrorState
-          error={lessonQuery.error}
+          error={loadError(lessonQuery)}
           onRetry={() => void lessonQuery.refetch()}
           onSecondary={close}
           secondaryLabel={t('common.close')}

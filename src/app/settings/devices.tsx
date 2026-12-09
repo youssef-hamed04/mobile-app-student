@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { View } from 'react-native';
 
+import { loadError } from '@/api/load-error';
 import { AppBar } from '@/components/layout/AppBar';
 import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { Badge } from '@/components/ui/Badge';
@@ -81,8 +82,8 @@ export default function DevicesScreen() {
 
         {devices.isLoading ? (
           <ListSkeleton rows={2} />
-        ) : devices.isError ? (
-          <ErrorState error={devices.error} onRetry={() => void devices.refetch()} compact />
+        ) : loadError(devices) ? (
+          <ErrorState error={loadError(devices)} onRetry={() => void devices.refetch()} compact />
         ) : (
           <View className="gap-3">
             {(devices.data ?? []).map((d) => (

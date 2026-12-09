@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { loadError } from '@/api/load-error';
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { SCREEN_EDGES } from '@/components/layout/safe-edges';
 import { Button } from '@/components/ui/Button';
@@ -194,8 +195,8 @@ export default function NotificationsScreen() {
         <View className="px-4">
           <ListSkeleton rows={5} />
         </View>
-      ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      ) : loadError(query) ? (
+        <ErrorState error={loadError(query)} onRetry={() => void query.refetch()} />
       ) : (
         <FlashList
           data={items}

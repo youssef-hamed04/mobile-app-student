@@ -4,6 +4,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { loadError } from '@/api/load-error';
 import { NetworkBanner } from '@/components/feedback/NetworkBanner';
 import { AppBar } from '@/components/layout/AppBar';
 import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
@@ -96,8 +97,8 @@ export default function WalletScreen() {
 
                 {wallet.isLoading ? (
                   <Skeleton height={34} width="50%" />
-                ) : wallet.isError ? (
-                  <InlineError error={wallet.error} />
+                ) : loadError(wallet) ? (
+                  <InlineError error={loadError(wallet)} />
                 ) : (
                   <Text variant="h1" tone="primary">
                     {formatMoney(
@@ -152,9 +153,9 @@ export default function WalletScreen() {
         ListEmptyComponent={
           transactions.isLoading ? (
             <Spinner className="py-10" />
-          ) : transactions.isError ? (
+          ) : loadError(transactions) ? (
             <ErrorState
-              error={transactions.error}
+              error={loadError(transactions)}
               onRetry={() => void transactions.refetch()}
             />
           ) : (

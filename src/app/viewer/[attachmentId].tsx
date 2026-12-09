@@ -4,6 +4,7 @@ import * as React from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 
+import { loadError } from '@/api/load-error';
 import { qk } from '@/api/query-keys';
 import { AppBar } from '@/components/layout/AppBar';
 import { ReaderFrame } from '@/components/layout/ReaderFrame';
@@ -127,11 +128,11 @@ function ReaderContent() {
     );
   }
 
-  if (query.isError || !query.data) {
+  if (loadError(query) || !query.data) {
     return (
       <>
         <AppBar onBack={close} />
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        <ErrorState error={loadError(query)} onRetry={() => void query.refetch()} />
       </>
     );
   }

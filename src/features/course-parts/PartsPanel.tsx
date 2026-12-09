@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Image, View } from 'react-native';
 
+import { loadError } from '@/api/load-error';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -58,11 +59,11 @@ export function PartsPanel({
 
   // A failure here must not take the course screen with it: the description,
   // the sections and the player are all still usable without the parts panel.
-  if (query.isError) {
+  if (loadError(query)) {
     return (
       <View className="mt-6">
         <SectionHeader title={t('parts.title')} />
-        <InlineError error={query.error} />
+        <InlineError error={loadError(query)} />
       </View>
     );
   }

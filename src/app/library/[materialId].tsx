@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as React from 'react';
 import { View } from 'react-native';
 
+import { loadError } from '@/api/load-error';
 import { AppBar } from '@/components/layout/AppBar';
 import { SCREEN_EDGES_WITH_BOTTOM } from '@/components/layout/safe-edges';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -83,11 +84,11 @@ export default function LibraryMaterialScreen() {
     );
   }
 
-  if (query.isError || !query.data) {
+  if (loadError(query) || !query.data) {
     return (
       <Screen edges={SCREEN_EDGES_WITH_BOTTOM} padded={false}>
         <AppBar showBack />
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        <ErrorState error={loadError(query)} onRetry={() => void query.refetch()} />
       </Screen>
     );
   }

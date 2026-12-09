@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { type ApiError, asApiError } from '@/api/errors';
 import { isDev } from '@/config/env';
@@ -11,6 +11,9 @@ import { cn } from '@/utils/cn';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+
+/** A phone in landscape. The full layout is taller than that and cut off "Try again". */
+const SHORT_SCREEN = 480;
 
 const ICON_FOR: Partial<Record<ApiError['code'], IconName>> = {
   NETWORK_OFFLINE: 'wifiOff',
@@ -58,10 +61,11 @@ export function ErrorState({
   onRetry,
   onSecondary,
   secondaryLabel,
-  compact = false,
+  compact: compactProp = false,
   className,
   onDark = false,
 }: ErrorStateProps) {
+  const compact = useWindowDimensions().height < SHORT_SCREEN || compactProp;
   const { t } = useTranslation();
   const { colors } = useTheme();
 
