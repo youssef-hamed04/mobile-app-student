@@ -2,12 +2,14 @@ import NetInfo from '@react-native-community/netinfo';
 import axios, { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 
 import {
+  http,
   isRefreshCoolingDown,
   onSessionEnded,
   refreshTokens,
   resetRefreshCooldown,
 } from '@/api/client';
 import { clearTokens, getTokensSync, setTokens } from '@/api/token-store';
+import { SecureKeys, secureGet } from '@/services/secure-storage';
 
 /**
  * Regression: the laptop running the emulator woke up on a bad connection and
@@ -56,6 +58,28 @@ describe('a refresh whose reply is lost', () => {
     await clearTokens();
   });
 
+  it.each([
+    [401, 'PLAYBACK_TICKET_EXPIRED'],
+    [403, 'PLAYBACK_DENIED'],
+    [401, undefined],
+  ])('does not rotate tokens for a playback refusal (%s, %s)', async (status, code) => {
+    const adapter = async (config: AxiosResponse['config']) => {
+      throw new AxiosError('playback refusal', 'ERR', config, null, {
+        status,
+        data: { code },
+        statusText: '',
+        headers: {},
+        config,
+      });
+    };
+    post.mockResolvedValue(reply);
+    await expect(http.post('/playback/heartbeat', {}, { adapter })).rejects.toMatchObject({
+      code: code ?? 'UNAUTHORIZED',
+    });
+    expect(post).not.toHaveBeenCalled();
+    expect(getTokensSync()?.refreshToken).toBe('r1');
+  });
+
   it('is asked for again within the server’s 30 s grace, and keeps the session', async () => {
     const ended = jest.fn();
     const off = onSessionEnded(ended);
@@ -84,6 +108,46 @@ describe('a refresh whose reply is lost', () => {
     expect(post).toHaveBeenCalledTimes(2);
     expect(isRefreshCoolingDown(Date.now() + 29_000)).toBe(true);
     expect(getTokensSync()?.refreshToken).toBe('r1');
+  });
+
+  it('saves a received successor together and retries only persistence after a write failure', async () => {
+    const storage = jest.requireActual<typeof import('@/services/secure-storage')>(
+      '@/services/secure-storage',
+    );
+    const save = storage.secureSet;
+    let rejectNextPair = true;
+    const nativeWrite = jest.spyOn(storage, 'secureSet').mockImplementation((key, value) => {
+      if (key === SecureKeys.tokenPair && rejectNextPair) {
+        rejectNextPair = false;
+        return Promise.reject(new Error('native store unavailable'));
+      }
+      return save(key, value);
+    });
+    post.mockResolvedValueOnce(reply);
+
+    await expect(refreshTokens()).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
+    expect(getTokensSync()?.refreshToken).toBe('r2');
+    await refreshTokens();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    const pairWrites = nativeWrite.mock.calls.filter(([key]) => key === 'auth.tokenPair');
+    expect(pairWrites).toHaveLength(2);
+
+    expect(JSON.parse(pairWrites[1]?.[1] ?? 'null')).toMatchObject({
+      accessToken: 'a2',
+      refreshToken: 'r2',
+    });
+  });
+
+  it('does not restore tokens when an in-flight refresh finishes after sign-out', async () => {
+    post.mockImplementationOnce(async () => {
+      await clearTokens();
+      return reply;
+    });
+
+    await expect(refreshTokens()).rejects.toMatchObject({ code: 'UNKNOWN' });
+    expect(getTokensSync()).toBeNull();
+    expect(await secureGet(SecureKeys.tokenPair)).toBeNull();
   });
 
   it('is not repeated when the server did answer', async () => {

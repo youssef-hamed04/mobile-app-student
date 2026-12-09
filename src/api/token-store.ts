@@ -1,6 +1,7 @@
 import {
   SecureKeys,
   secureClearSession,
+  secureDelete,
   secureGet,
   secureSet,
 } from '@/services/secure-storage';
@@ -19,27 +20,67 @@ export interface TokenPair {
  */
 let memory: TokenPair | null = null;
 let hydrated = false;
+let pendingPersistence: TokenPair | null = null;
+let writes: Promise<void> = Promise.resolve();
+
+function queueWrite(write: () => Promise<void>): Promise<void> {
+  const result = writes.then(write);
+  writes = result.catch(() => undefined);
+  return result;
+}
 
 export async function hydrateTokens(): Promise<TokenPair | null> {
   if (hydrated) return memory;
+
+  const serialized = await secureGet(SecureKeys.tokenPair);
+  if (hydrated) return memory;
+  if (serialized) {
+    try {
+      const pair = JSON.parse(serialized) as Partial<TokenPair> | null;
+      if (typeof pair?.accessToken === 'string' && typeof pair.refreshToken === 'string') {
+        memory = {
+          accessToken: pair.accessToken,
+          refreshToken: pair.refreshToken,
+          accessExpiresAt: pair.accessExpiresAt ?? readExp(pair.accessToken),
+        };
+      }
+    } catch {
+      // A corrupt canonical value must not resurrect an older legacy pair.
+    }
+    hydrated = true;
+    return memory;
+  }
 
   const [accessToken, refreshToken] = await Promise.all([
     secureGet(SecureKeys.accessToken),
     secureGet(SecureKeys.refreshToken),
   ]);
+  if (hydrated) return memory;
 
   hydrated = true;
-  if (!accessToken || !refreshToken) {
-    memory = null;
-    return null;
+  if (accessToken && refreshToken) {
+    memory = { accessToken, refreshToken, accessExpiresAt: readExp(accessToken) };
   }
-
-  memory = { accessToken, refreshToken, accessExpiresAt: readExp(accessToken) };
   return memory;
 }
 
 export function getTokensSync(): TokenPair | null {
   return memory;
+}
+
+export async function flushPendingTokens(): Promise<boolean> {
+  const pair = pendingPersistence;
+  if (!pair) return false;
+  await queueWrite(async () => {
+    if (pendingPersistence !== pair) return;
+    await secureSet(SecureKeys.tokenPair, JSON.stringify(pair));
+    if (pendingPersistence === pair) pendingPersistence = null;
+    await Promise.all([
+      secureDelete(SecureKeys.accessToken),
+      secureDelete(SecureKeys.refreshToken),
+    ]);
+  });
+  return memory === pair;
 }
 
 export async function setTokens(pair: {
@@ -51,19 +92,17 @@ export async function setTokens(pair: {
     ? Date.now() + pair.expiresIn * 1000
     : readExp(pair.accessToken);
 
-  memory = { ...pair, accessExpiresAt };
+  memory = { accessToken: pair.accessToken, refreshToken: pair.refreshToken, accessExpiresAt };
   hydrated = true;
-
-  await Promise.all([
-    secureSet(SecureKeys.accessToken, pair.accessToken),
-    secureSet(SecureKeys.refreshToken, pair.refreshToken),
-  ]);
+  pendingPersistence = memory;
+  await flushPendingTokens();
 }
 
 export async function clearTokens(): Promise<void> {
   memory = null;
   hydrated = true;
-  await secureClearSession();
+  pendingPersistence = null;
+  await queueWrite(secureClearSession);
 }
 
 /** True when the access token is expired or within the refresh skew window. */

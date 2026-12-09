@@ -21,6 +21,7 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 export const SecureKeys = {
+  tokenPair: 'auth.tokenPair',
   accessToken: 'auth.accessToken',
   refreshToken: 'auth.refreshToken',
   sessionId: 'auth.sessionId',
@@ -59,7 +60,7 @@ export async function secureSet(key: SecureKey, value: string): Promise<void> {
   try {
     await SecureStore.setItemAsync(key, value, OPTIONS);
   } catch (e) {
-    log.error('write failed', { key, e: String(e) });
+    log.error('write failed', { key });
     throw e;
   }
 }
@@ -83,6 +84,7 @@ export async function secureDelete(key: SecureKey): Promise<void> {
 /** Wipes auth material only. The device identity survives logout on purpose. */
 export async function secureClearSession(): Promise<void> {
   await Promise.all([
+    secureDelete(SecureKeys.tokenPair),
     secureDelete(SecureKeys.accessToken),
     secureDelete(SecureKeys.refreshToken),
     secureDelete(SecureKeys.sessionId),

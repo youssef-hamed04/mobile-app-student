@@ -21,6 +21,7 @@ import {
 import type * as MockModule from './mock';
 import {
   clearTokens,
+  flushPendingTokens,
   getTokensSync,
   hydrateTokens,
   isAccessTokenStale,
@@ -178,6 +179,19 @@ export function resetRefreshCooldown(): void {
   refreshBlockedUntil = 0;
 }
 
+function refreshStorageError(): ApiError {
+  log.warn('Refresh successor could not be saved');
+  return new ApiError({
+    code: 'STORAGE_UNAVAILABLE',
+    status: 0,
+    message: 'Could not save the refreshed session',
+  });
+}
+
+function supersededRefresh(): ApiError {
+  return new ApiError({ code: 'UNKNOWN', status: 0, message: 'Session changed during refresh' });
+}
+
 async function refreshTokens(): Promise<void> {
   if (refreshPromise) return refreshPromise;
 
@@ -190,6 +204,12 @@ async function refreshTokens(): Promise<void> {
   }
 
   refreshPromise = (async () => {
+    try {
+      if ((await flushPendingTokens()) && !isAccessTokenStale()) return;
+    } catch {
+      throw refreshStorageError();
+    }
+
     const tokens = getTokensSync() ?? (await hydrateTokens());
     if (!tokens?.refreshToken) {
       throw new ApiError({
@@ -212,13 +232,22 @@ async function refreshTokens(): Promise<void> {
       const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
         if (!gotNoAnswer(e) || (await isOffline())) throw e;
         await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
+        if (getTokensSync() !== tokens) throw supersededRefresh();
+        log.info('Retrying refresh after no response');
         return ask(REFRESH_RETRY_TIMEOUT_MS);
       });
 
-      await setTokens(res.data.data);
+      if (getTokensSync() !== tokens) throw supersededRefresh();
+      try {
+        await setTokens(res.data.data);
+      } catch {
+        throw refreshStorageError();
+      }
       refreshBlockedUntil = 0;
       log.info('token refreshed');
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'STORAGE_UNAVAILABLE') throw e;
+      if (getTokensSync() !== tokens) throw supersededRefresh();
       // Only a definitive answer from the auth server ends the session. A
       // transport failure (offline, DNS, timeout) or a transient server error
       // says nothing about the refresh token: treating it as "session
@@ -230,6 +259,7 @@ async function refreshTokens(): Promise<void> {
           e instanceof AxiosError && (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT');
         // Says nothing about the token, so back off rather than asking again
         // on the very next request.
+        if (timedOut) log.warn('Refresh request timed out');
         refreshBlockedUntil = Date.now() + (offline ? OFFLINE_COOLDOWN_MS : REFRESH_COOLDOWN_MS);
         throw networkError(offline ? 'offline' : timedOut ? 'timeout' : 'unreachable');
       }
@@ -318,7 +348,10 @@ http.interceptors.response.use(
     const apiErr = toApiError(status, error.response.data);
 
     // ---- 401: try exactly one silent refresh, then replay --------------
-    if (status === 401 && cfg && !opts.anonymous && !opts.skipRefresh && !cfg._didRefresh) {
+    const responseCode = (error.response.data as { code?: unknown } | null)?.code;
+    const authTokenRejected =
+      status === 401 && (responseCode === 'SESSION_EXPIRED' || responseCode === 'UNAUTHORIZED');
+    if (authTokenRejected && cfg && !opts.anonymous && !opts.skipRefresh && !cfg._didRefresh) {
       cfg._didRefresh = true;
       try {
         await refreshTokens();

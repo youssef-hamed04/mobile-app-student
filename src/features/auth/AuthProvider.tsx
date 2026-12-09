@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
+import { AppState } from 'react-native';
 
 import { onSessionEnded, resetRefreshCooldown } from '@/api/client';
 import { ApiError } from '@/api/errors';
@@ -7,6 +8,7 @@ import { resetQueryCache } from '@/api/query-client';
 import { qk } from '@/api/query-keys';
 import {
   clearTokens,
+  flushPendingTokens,
   hydrateTokens,
   setTokens,
 } from '@/api/token-store';
@@ -120,6 +122,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }),
     [teardown]
   );
+
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void flushPendingTokens().catch(() => log.warn('Could not save session on foreground'));
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   // ---- bootstrap --------------------------------------------------------
 
