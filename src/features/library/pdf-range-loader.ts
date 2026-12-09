@@ -23,7 +23,9 @@
  *      walks every one of them to count the pages.)
  *   2. once the stream has answered, the last two chunks: where pdf.js looks
  *      first (the trailer and the cross-reference table), answered from
- *      memory when it asks.
+ *      memory when it asks. Not for a file of up to twelve chunks (3 MB): the
+ *      stream brings its end soon enough, and fetching it twice nearly doubled
+ *      a 616 KB handout, which then opened later than a plain download.
  *
  * pdf.js then asks for what page 1 needs. A range the stream is about to
  * deliver anyway is left to the stream rather than paying for a request;
@@ -71,6 +73,7 @@ var __swRange = (function () {
   var RANGE_RETRIES = 2;
   var STREAM_RETRIES = 3;
   var MAX_WAIT_MS = 1500;
+  var SMALL_FILE_CHUNKS = 12; // up to this size the stream alone is enough
   var OPENING_SHARE = 0.1; // of the file, in separate ranges before it opens
 
   function noop() {}
@@ -252,7 +255,7 @@ var __swRange = (function () {
     // stream on its own is the old download, and nothing may slow it down.
     var tailDone = null;
     function startTail() {
-      if (tailDone || stopped || total <= 2 * chunk) return;
+      if (tailDone || stopped || total <= SMALL_FILE_CHUNKS * chunk) return;
       tailDone = request('bytes=-' + 2 * chunk).then(function (res) {
         if (res.status !== 206) { discard(res); return; }
         var span = parseContentRange(res.headers.get('content-range'));
