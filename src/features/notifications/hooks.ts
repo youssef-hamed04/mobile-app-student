@@ -46,8 +46,11 @@ export function useMarkNotificationRead() {
       await queryClient.cancelQueries({ queryKey: qk.notifications.all });
       const snapshot = queryClient.getQueriesData({ queryKey: qk.notifications.all });
 
+      // Lists only. The unread count and the preferences share the
+      // `notifications` prefix and are not paged: treating them as lists threw
+      // here, before the request was sent, so a tapped alert stayed unread.
       queryClient.setQueriesData<{ pages: Paginated<AppNotification>[] }>(
-        { queryKey: qk.notifications.all },
+        { queryKey: qk.notifications.lists() },
         (old) =>
           old
             ? {
