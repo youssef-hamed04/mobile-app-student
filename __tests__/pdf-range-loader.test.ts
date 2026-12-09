@@ -30,6 +30,7 @@ interface Opened {
 interface Session {
   open(Transport?: unknown): Promise<Opened>;
   opened(): void;
+  onLost(cb: (reason: string) => void): void;
   stop(): void;
 }
 interface RangeApi {
@@ -404,6 +405,77 @@ describe('pdf range loader', () => {
     expect(rangesOf(server)).toEqual(['bytes=0-', 'bytes=-2000', 'bytes=3000-']);
     expect(joined(t.progressive)).toEqual(server.file);
     expect(t.done).toBe(true);
+  });
+
+  // Seen on a device: the network was away for about 8 s, the three resumes
+  // were spent in 7 s, and the reader said "Opening the document" for good.
+  it('keeps resuming while the network is away', async () => {
+    const server = edge(20_000);
+    const first = streamThen(server, 3000, () => Promise.reject(new TypeError('network lost')));
+    let away = 12;
+    const fetch = jest.fn((url: string, init: { headers: Record<string, string> }) =>
+      init.headers.Range === 'bytes=3000-' && away-- > 0
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : first(url, init)
+    );
+    const waits: number[] = [];
+    const wait = (ms: number) => (waits.push(ms), Promise.resolve());
+    const t = (await api.begin(opts(server, { fetch, wait })).open(FakeTransport)).source.range!;
+    await settle();
+
+    expect(joined(t.progressive)).toEqual(server.file);
+    expect(t.done).toBe(true);
+    expect(Math.max(...waits)).toBe(5000);
+  });
+
+  it('gives up on a network that never returns, and says the document is lost', async () => {
+    const server = edge(100_000);
+    const first = streamThen(server, 3000, () => Promise.reject(new TypeError('network lost')));
+    let gone = false;
+    const fetch = jest.fn((url: string, init: { headers: Record<string, string> }) =>
+      gone ? Promise.reject(new TypeError('Failed to fetch')) : first(url, init)
+    );
+    const session = api.begin(opts(server, { fetch }));
+    const lost = jest.fn();
+    session.onLost(lost);
+    const t = (await session.open(FakeTransport)).source.range!;
+    gone = true;
+    t.requestDataRange(50_000, 51_000);
+    for (let i = 0; i < 20; i++) await settle();
+
+    expect(lost.mock.calls).toEqual([['TypeError']]);
+    expect(fetch.mock.calls.length).toBeLessThan(90);
+  });
+
+  it('says the document is lost when the grant ran out before the download could resume', async () => {
+    let expired = false;
+    const server = edge(100_000, { deny: () => (expired ? 403 : null) });
+    let lose: () => void = () => undefined;
+    const fetch = streamThen(server, 1000, () => new Promise((_, reject) => (lose = () => reject(new TypeError('lost')))));
+    const session = api.begin(opts(server, { fetch }));
+    const t = (await session.open(FakeTransport)).source.range!;
+    t.requestDataRange(1500, 2500); // what pdf.js is waiting for
+    expired = true;
+    lose();
+    await settle();
+
+    const lost = jest.fn();
+    session.onLost(lost); // told even when it asks late
+    expect(lost.mock.calls).toEqual([['403:expired']]);
+  });
+
+  it('leaves a range that failed to the stream, which is still bringing the file', async () => {
+    const server = edge(100_000, { holdStream: true, deny: (range) => (range === 'bytes=50000-50999' ? 503 : null) });
+    const session = api.begin(opts(server));
+    const lost = jest.fn();
+    session.onLost(lost);
+    const t = (await session.open(FakeTransport)).source.range!;
+    t.requestDataRange(50_000, 51_000);
+    await settle();
+    expect(lost).not.toHaveBeenCalled();
+    server.release();
+    await settle();
+    expect(joined(t.progressive)).toEqual(server.file);
   });
 
   it('stops the stream once the grant is refused, says so, and fetches what was left to it', async () => {
