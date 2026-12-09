@@ -145,7 +145,28 @@ let refreshPromise: Promise<void> | null = null;
  * only applies to failures that say nothing about the token.
  */
 const REFRESH_COOLDOWN_MS = 30_000;
+/** While offline, an attempt never leaves the phone, so there is no one to spare. */
+const OFFLINE_COOLDOWN_MS = 3_000;
 let refreshBlockedUntil = 0;
+
+/**
+ * A refresh with no answer may still have reached the server, which has then
+ * used up the token. It forgives a repeat for 30 s after that; later, the same
+ * token counts as stolen and the session ends. So a lost answer is asked for
+ * once more straight away. Waiting out the cooldown always came too late, and
+ * signed students out on weak connections.
+ *
+ * Both timeouts and the pause must fit into those 30 s.
+ */
+const REFRESH_RETRY_DELAY_MS = 2_000;
+const REFRESH_RETRY_TIMEOUT_MS = 8_000;
+
+const gotNoAnswer = (e: unknown) => !(e instanceof AxiosError) || !e.response;
+
+async function isOffline(): Promise<boolean> {
+  const state = await NetInfo.fetch().catch(() => null);
+  return state?.isConnected === false || state?.isInternetReachable === false;
+}
 
 /** True while a recent refresh failure means another attempt is pointless. */
 export function isRefreshCoolingDown(now = Date.now()): boolean {
@@ -180,13 +201,19 @@ async function refreshTokens(): Promise<void> {
 
     try {
       const dh = await deviceHeaders();
-      const res = await axios.post<
-        ApiEnvelope<{ accessToken: string; refreshToken: string; expiresIn: number }>
-      >(
-        '/auth/refresh',
-        { refreshToken: tokens.refreshToken },
-        { baseURL: env.apiUrl, timeout: env.apiTimeout, headers: dh }
-      );
+      const ask = (timeout: number) =>
+        axios.post<
+          ApiEnvelope<{ accessToken: string; refreshToken: string; expiresIn: number }>
+        >(
+          '/auth/refresh',
+          { refreshToken: tokens.refreshToken },
+          { baseURL: env.apiUrl, timeout, headers: dh }
+        );
+      const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
+        if (!gotNoAnswer(e) || (await isOffline())) throw e;
+        await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
+        return ask(REFRESH_RETRY_TIMEOUT_MS);
+      });
 
       await setTokens(res.data.data);
       refreshBlockedUntil = 0;
@@ -198,14 +225,12 @@ async function refreshTokens(): Promise<void> {
       // expired" signed students out every time they opened the app offline
       // with a stale access token.
       if (!(e instanceof AxiosError) || !e.response) {
-        const state = await NetInfo.fetch().catch(() => null);
-        const offline =
-          state?.isConnected === false || state?.isInternetReachable === false;
+        const offline = await isOffline();
         const timedOut =
           e instanceof AxiosError && (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT');
         // Says nothing about the token, so back off rather than asking again
         // on the very next request.
-        refreshBlockedUntil = Date.now() + REFRESH_COOLDOWN_MS;
+        refreshBlockedUntil = Date.now() + (offline ? OFFLINE_COOLDOWN_MS : REFRESH_COOLDOWN_MS);
         throw networkError(offline ? 'offline' : timedOut ? 'timeout' : 'unreachable');
       }
 
