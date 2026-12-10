@@ -13,6 +13,8 @@ export interface TokenPair {
   accessExpiresAt: number;
 }
 
+const TOKEN_PAIR_VERSION = 1;
+
 /**
  * In-memory cache in front of the Keychain so the request interceptor does
  * not await secure storage on every call. The Keychain remains the source of
@@ -29,6 +31,13 @@ function queueWrite(write: () => Promise<void>): Promise<void> {
   return result;
 }
 
+async function deleteLegacyTokens(): Promise<void> {
+  await Promise.all([
+    secureDelete(SecureKeys.accessToken),
+    secureDelete(SecureKeys.refreshToken),
+  ]);
+}
+
 export async function hydrateTokens(): Promise<TokenPair | null> {
   if (hydrated) return memory;
 
@@ -36,20 +45,31 @@ export async function hydrateTokens(): Promise<TokenPair | null> {
   // may hold a newer refresh token that would make the old one unsafe to use.
   const serialized = await secureGet(SecureKeys.tokenPair, { throwOnError: true });
   if (hydrated) return memory;
-  if (serialized) {
+  if (serialized !== null) {
     try {
-      const pair = JSON.parse(serialized) as Partial<TokenPair> | null;
-      if (typeof pair?.accessToken === 'string' && typeof pair.refreshToken === 'string') {
+      const pair = JSON.parse(serialized) as (Partial<TokenPair> & { version?: unknown }) | null;
+      if (
+        (pair?.version === undefined || pair.version === TOKEN_PAIR_VERSION) &&
+        typeof pair?.accessToken === 'string' && pair.accessToken &&
+        typeof pair.refreshToken === 'string' && pair.refreshToken
+      ) {
         memory = {
           accessToken: pair.accessToken,
           refreshToken: pair.refreshToken,
-          accessExpiresAt: pair.accessExpiresAt ?? readExp(pair.accessToken),
+          accessExpiresAt: typeof pair.accessExpiresAt === 'number' && Number.isFinite(pair.accessExpiresAt)
+            ? pair.accessExpiresAt
+            : readExp(pair.accessToken),
         };
       }
     } catch {
       // A corrupt canonical value must not resurrect an older legacy pair.
     }
     hydrated = true;
+    if (memory) {
+      // A crash after the atomic write can interrupt cleanup. The committed
+      // pair is authoritative, so finish removing the old keys on startup.
+      await queueWrite(deleteLegacyTokens);
+    }
     return memory;
   }
 
@@ -75,12 +95,9 @@ export async function flushPendingTokens(): Promise<boolean> {
   if (!pair) return false;
   await queueWrite(async () => {
     if (pendingPersistence !== pair) return;
-    await secureSet(SecureKeys.tokenPair, JSON.stringify(pair));
+    await secureSet(SecureKeys.tokenPair, JSON.stringify({ version: TOKEN_PAIR_VERSION, ...pair }));
     if (pendingPersistence === pair) pendingPersistence = null;
-    await Promise.all([
-      secureDelete(SecureKeys.accessToken),
-      secureDelete(SecureKeys.refreshToken),
-    ]);
+    await deleteLegacyTokens();
   });
   return memory === pair;
 }
