@@ -32,18 +32,18 @@ export const SecureKeys = {
 
 export type SecureKey = (typeof SecureKeys)[keyof typeof SecureKeys];
 
-export async function secureGet(key: SecureKey): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    try {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
-    } catch {
-      return null;
-    }
-  }
+export async function secureGet(
+  key: SecureKey,
+  { throwOnError = false } = {}
+): Promise<string | null> {
   try {
+    if (Platform.OS === 'web') {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    }
     return await SecureStore.getItemAsync(key, OPTIONS);
   } catch (e) {
-    log.error('read failed', { key, e: String(e) });
+    log.error('read failed', { key });
+    if (throwOnError) throw e;
     return null;
   }
 }

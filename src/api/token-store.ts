@@ -32,7 +32,9 @@ function queueWrite(write: () => Promise<void>): Promise<void> {
 export async function hydrateTokens(): Promise<TokenPair | null> {
   if (hydrated) return memory;
 
-  const serialized = await secureGet(SecureKeys.tokenPair);
+  // Only an absent value permits reading the old keys. An unreadable value
+  // may hold a newer refresh token that would make the old one unsafe to use.
+  const serialized = await secureGet(SecureKeys.tokenPair, { throwOnError: true });
   if (hydrated) return memory;
   if (serialized) {
     try {
@@ -52,8 +54,8 @@ export async function hydrateTokens(): Promise<TokenPair | null> {
   }
 
   const [accessToken, refreshToken] = await Promise.all([
-    secureGet(SecureKeys.accessToken),
-    secureGet(SecureKeys.refreshToken),
+    secureGet(SecureKeys.accessToken, { throwOnError: true }),
+    secureGet(SecureKeys.refreshToken, { throwOnError: true }),
   ]);
   if (hydrated) return memory;
 

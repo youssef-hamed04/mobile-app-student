@@ -8,8 +8,10 @@ import {
   refreshTokens,
   resetRefreshCooldown,
 } from '@/api/client';
-import { clearTokens, getTokensSync, setTokens } from '@/api/token-store';
+import * as TokenStore from '@/api/token-store';
 import * as SecureStorage from '@/services/secure-storage';
+
+const { clearTokens, getTokensSync, setTokens } = TokenStore;
 
 /**
  * Regression: the laptop running the emulator woke up on a bad connection and
@@ -78,6 +80,25 @@ describe('a refresh whose reply is lost', () => {
     });
     expect(post).not.toHaveBeenCalled();
     expect(getTokensSync()?.refreshToken).toBe('r1');
+  });
+
+  it('reports a storage outage when an auth request fails before token hydration', async () => {
+    jest.spyOn(TokenStore, 'getTokensSync').mockReturnValue(null);
+    jest.spyOn(TokenStore, 'hydrateTokens').mockRejectedValue(new Error('Keystore unavailable'));
+    const adapter = async (config: AxiosResponse['config']) => {
+      throw new AxiosError('auth required', 'ERR', config, null, {
+        status: 401,
+        data: { code: 'UNAUTHORIZED' },
+        statusText: '',
+        headers: {},
+        config,
+      });
+    };
+
+    await expect(http.get('/auth/me', { adapter })).rejects.toMatchObject({
+      code: 'STORAGE_UNAVAILABLE',
+    });
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('is asked for again within the server’s 30 s grace, and keeps the session', async () => {

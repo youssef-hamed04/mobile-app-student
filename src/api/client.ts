@@ -179,12 +179,12 @@ export function resetRefreshCooldown(): void {
   refreshBlockedUntil = 0;
 }
 
-function refreshStorageError(): ApiError {
-  log.warn('Refresh successor could not be saved');
+function refreshStorageError(operation: 'read' | 'write' = 'write'): ApiError {
+  log.warn('Refresh could not access session storage', { operation });
   return new ApiError({
     code: 'STORAGE_UNAVAILABLE',
     status: 0,
-    message: 'Could not save the refreshed session',
+    message: 'Could not access session storage',
   });
 }
 
@@ -210,7 +210,14 @@ async function refreshTokens(): Promise<void> {
       throw refreshStorageError();
     }
 
-    const tokens = getTokensSync() ?? (await hydrateTokens());
+    let tokens = getTokensSync();
+    if (!tokens) {
+      try {
+        tokens = await hydrateTokens();
+      } catch {
+        throw refreshStorageError('read');
+      }
+    }
     if (!tokens?.refreshToken) {
       throw new ApiError({
         code: 'SESSION_EXPIRED',
@@ -359,7 +366,12 @@ http.interceptors.response.use(
         // The refresh failed without ending the session (offline, timeout,
         // 5xx, 429 — tokens are still held): report that problem, not an
         // expired session.
-        if (refreshError instanceof ApiError && getTokensSync()) throw refreshError;
+        if (
+          refreshError instanceof ApiError &&
+          (refreshError.code === 'STORAGE_UNAVAILABLE' || getTokensSync())
+        ) {
+          throw refreshError;
+        }
         throw new ApiError({
           code: 'SESSION_EXPIRED',
           status: 401,
