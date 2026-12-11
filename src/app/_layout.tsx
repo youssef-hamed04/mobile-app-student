@@ -8,7 +8,7 @@ import { useFonts } from 'expo-font';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as React from 'react';
-import { Linking } from 'react-native';
+import { Linking, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -17,9 +17,11 @@ import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { PrivacyShield } from '@/components/feedback/PrivacyShield';
 import { StagingBanner } from '@/components/feedback/StagingBanner';
 import { ToastHost } from '@/components/feedback/ToastHost';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { env } from '@/config/env';
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
 import { refreshActivationReturn } from '@/features/enrollment/activation-return';
+import { useTranslation } from '@/hooks/use-translation';
 import { initI18n } from '@/i18n';
 import { contentProtection } from '@/services/content-protection';
 import { kv, KvKeys } from '@/services/kv';
@@ -119,7 +121,8 @@ function QueryProviders({ children }: { children: React.ReactNode }) {
 }
 
 function RootNavigator() {
-  const { status } = useAuth();
+  const { status, bootstrapError, retryBootstrap } = useAuth();
+  const { t } = useTranslation();
   const restoring = useIsRestoring();
   React.useEffect(() => {
     if (status !== 'authenticated' || restoring) return;
@@ -140,7 +143,7 @@ function RootNavigator() {
   // restored; the index gate and the request layer settle it.
   const signedInOrRestoring = status !== 'unauthenticated';
 
-  return (
+  const navigator = (
     <Stack
       screenOptions={{
         headerShown: false,
@@ -178,6 +181,22 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Screen name="+not-found" />
     </Stack>
+  );
+
+  return (
+    <>
+      {navigator}
+      {status === 'loading' && bootstrapError ? (
+        <View className="absolute inset-0 justify-center bg-background" accessibilityViewIsModal>
+          <ErrorState
+            error={bootstrapError}
+            onRetry={retryBootstrap}
+            onSecondary={bootstrapError.retryable ? undefined : retryBootstrap}
+            secondaryLabel={t('common.retry')}
+          />
+        </View>
+      ) : null}
+    </>
   );
 }
 

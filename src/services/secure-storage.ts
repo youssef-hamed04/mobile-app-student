@@ -21,6 +21,7 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 export const SecureKeys = {
+  tokenPair: 'auth.tokenPair',
   accessToken: 'auth.accessToken',
   refreshToken: 'auth.refreshToken',
   sessionId: 'auth.sessionId',
@@ -31,18 +32,18 @@ export const SecureKeys = {
 
 export type SecureKey = (typeof SecureKeys)[keyof typeof SecureKeys];
 
-export async function secureGet(key: SecureKey): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    try {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
-    } catch {
-      return null;
-    }
-  }
+export async function secureGet(
+  key: SecureKey,
+  { throwOnError = false } = {}
+): Promise<string | null> {
   try {
+    if (Platform.OS === 'web') {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    }
     return await SecureStore.getItemAsync(key, OPTIONS);
   } catch (e) {
-    log.error('read failed', { key, e: String(e) });
+    log.error('read failed', { key });
+    if (throwOnError) throw e;
     return null;
   }
 }
@@ -59,7 +60,7 @@ export async function secureSet(key: SecureKey, value: string): Promise<void> {
   try {
     await SecureStore.setItemAsync(key, value, OPTIONS);
   } catch (e) {
-    log.error('write failed', { key, e: String(e) });
+    log.error('write failed', { key });
     throw e;
   }
 }
@@ -83,6 +84,7 @@ export async function secureDelete(key: SecureKey): Promise<void> {
 /** Wipes auth material only. The device identity survives logout on purpose. */
 export async function secureClearSession(): Promise<void> {
   await Promise.all([
+    secureDelete(SecureKeys.tokenPair),
     secureDelete(SecureKeys.accessToken),
     secureDelete(SecureKeys.refreshToken),
     secureDelete(SecureKeys.sessionId),

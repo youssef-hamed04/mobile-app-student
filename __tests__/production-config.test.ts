@@ -65,11 +65,11 @@ describe('production identity', () => {
     expect(config.ios.bundleIdentifier).toBe('com.studentcenter.app');
   });
 
-  it('gives Android its own runtime and leaves iOS on the shared policy', () => {
+  it('keeps the versioned credential writer off legacy Android and iOS runtimes', () => {
     const config = loadConfig();
-    expect(config.android.runtimeVersion).toBe('1.0.0-play');
+    expect(config.android.runtimeVersion).toBe('1.0.0-play-auth-v2');
     expect(config.ios.runtimeVersion).toBeUndefined();
-    expect(config.runtimeVersion).toEqual({ policy: 'appVersion' });
+    expect(config.runtimeVersion).toBe('1.0.0-auth-v2');
     expect(config.version).toBe('1.0.0');
   });
 

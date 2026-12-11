@@ -279,11 +279,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
 
   android: {
-    // Google Play release only. With the Android channel in eas.json, this keeps
-    // updates built for the shared `1.0.0` runtime from loading in this build.
-    // iOS keeps the top-level policy below. An update published deliberately with
-    // this channel AND this runtime can still reach the build.
-    runtimeVersion: '1.0.0-play',
+    // The first binary with the versioned credential reader uses a distinct
+    // runtime so this writer cannot reach the embedded bundles in builds 12/13.
+    runtimeVersion: '1.0.0-play-auth-v2',
     package: BUNDLE_ID[VARIANT],
     googleServicesFile:
       process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
@@ -404,7 +402,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     fallbackToCacheTimeout: 0,
   },
 
-  runtimeVersion: { policy: 'appVersion' },
+  runtimeVersion: '1.0.0-auth-v2',
 
   extra: {
     variant: VARIANT,

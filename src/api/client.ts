@@ -19,11 +19,14 @@ import {
   toApiError,
 } from './errors';
 import type * as MockModule from './mock';
+import { createRefreshProof, generateRefreshOperation } from './refresh-proof';
 import {
   clearTokens,
+  flushPendingTokens,
   getTokensSync,
   hydrateTokens,
   isAccessTokenStale,
+  persistRefreshOperation,
   setTokens,
 } from './token-store';
 
@@ -100,7 +103,7 @@ http.interceptors.request.use(async (config) => {
     // Proactive refresh: avoids a guaranteed 401 when we already know the
     // access token is past (or nearly past) its exp.
     if (
-      isAccessTokenStale() &&
+      (isAccessTokenStale() || getTokensSync()?.recoveryOperation) &&
       !cfg._didRefresh &&
       !opts.skipRefresh &&
       !isRefreshCoolingDown()
@@ -178,6 +181,19 @@ export function resetRefreshCooldown(): void {
   refreshBlockedUntil = 0;
 }
 
+function refreshStorageError(operation: 'read' | 'write' = 'write'): ApiError {
+  log.warn('Refresh could not access session storage', { operation });
+  return new ApiError({
+    code: 'STORAGE_UNAVAILABLE',
+    status: 0,
+    message: 'Could not access session storage',
+  });
+}
+
+function supersededRefresh(): ApiError {
+  return new ApiError({ code: 'UNKNOWN', status: 0, message: 'Session changed during refresh' });
+}
+
 async function refreshTokens(): Promise<void> {
   if (refreshPromise) return refreshPromise;
 
@@ -190,7 +206,20 @@ async function refreshTokens(): Promise<void> {
   }
 
   refreshPromise = (async () => {
-    const tokens = getTokensSync() ?? (await hydrateTokens());
+    try {
+      if ((await flushPendingTokens()) && !isAccessTokenStale()) return;
+    } catch {
+      throw refreshStorageError();
+    }
+
+    let tokens = getTokensSync();
+    if (!tokens) {
+      try {
+        tokens = await hydrateTokens();
+      } catch {
+        throw refreshStorageError('read');
+      }
+    }
     if (!tokens?.refreshToken) {
       throw new ApiError({
         code: 'SESSION_EXPIRED',
@@ -199,26 +228,53 @@ async function refreshTokens(): Promise<void> {
       });
     }
 
+    if (tokens.recoverySeed && !tokens.recoveryOperation) {
+      let prepared;
+      try {
+        prepared = await persistRefreshOperation(tokens, await generateRefreshOperation());
+      } catch {
+        throw refreshStorageError();
+      }
+      if (!prepared) throw supersededRefresh();
+      tokens = prepared;
+    }
+
+    const active = tokens;
+
     try {
       const dh = await deviceHeaders();
-      const ask = (timeout: number) =>
-        axios.post<
+      const ask = async (timeout: number) => {
+        const proof = active.recoverySeed && active.recoveryOperation
+          ? await createRefreshProof(active.recoverySeed, active.refreshToken, active.recoveryOperation)
+          : undefined;
+        if (getTokensSync() !== active) throw supersededRefresh();
+        return axios.post<
           ApiEnvelope<{ accessToken: string; refreshToken: string; expiresIn: number }>
         >(
           '/auth/refresh',
-          { refreshToken: tokens.refreshToken },
-          { baseURL: env.apiUrl, timeout, headers: dh }
+          { refreshToken: active.refreshToken },
+          { baseURL: env.apiUrl, timeout, headers: { ...dh, ...(proof ? { 'X-Refresh-Recovery-Proof': proof } : {}) } }
         );
+      };
       const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
         if (!gotNoAnswer(e) || (await isOffline())) throw e;
         await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
+        if (getTokensSync() !== active) throw supersededRefresh();
+        log.info('Retrying refresh after no response');
         return ask(REFRESH_RETRY_TIMEOUT_MS);
       });
 
-      await setTokens(res.data.data);
+      if (getTokensSync() !== active) throw supersededRefresh();
+      try {
+        await setTokens({ ...res.data.data, recoverySeed: active.recoverySeed });
+      } catch {
+        throw refreshStorageError();
+      }
       refreshBlockedUntil = 0;
       log.info('token refreshed');
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'STORAGE_UNAVAILABLE') throw e;
+      if (getTokensSync() !== active) throw supersededRefresh();
       // Only a definitive answer from the auth server ends the session. A
       // transport failure (offline, DNS, timeout) or a transient server error
       // says nothing about the refresh token: treating it as "session
@@ -230,6 +286,7 @@ async function refreshTokens(): Promise<void> {
           e instanceof AxiosError && (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT');
         // Says nothing about the token, so back off rather than asking again
         // on the very next request.
+        if (timedOut) log.warn('Refresh request timed out');
         refreshBlockedUntil = Date.now() + (offline ? OFFLINE_COOLDOWN_MS : REFRESH_COOLDOWN_MS);
         throw networkError(offline ? 'offline' : timedOut ? 'timeout' : 'unreachable');
       }
@@ -318,7 +375,10 @@ http.interceptors.response.use(
     const apiErr = toApiError(status, error.response.data);
 
     // ---- 401: try exactly one silent refresh, then replay --------------
-    if (status === 401 && cfg && !opts.anonymous && !opts.skipRefresh && !cfg._didRefresh) {
+    const responseCode = (error.response.data as { code?: unknown } | null)?.code;
+    const authTokenRejected =
+      status === 401 && (responseCode === 'SESSION_EXPIRED' || responseCode === 'UNAUTHORIZED');
+    if (authTokenRejected && cfg && !opts.anonymous && !opts.skipRefresh && !cfg._didRefresh) {
       cfg._didRefresh = true;
       try {
         await refreshTokens();
@@ -326,7 +386,12 @@ http.interceptors.response.use(
         // The refresh failed without ending the session (offline, timeout,
         // 5xx, 429 — tokens are still held): report that problem, not an
         // expired session.
-        if (refreshError instanceof ApiError && getTokensSync()) throw refreshError;
+        if (
+          refreshError instanceof ApiError &&
+          (refreshError.code === 'STORAGE_UNAVAILABLE' || getTokensSync())
+        ) {
+          throw refreshError;
+        }
         throw new ApiError({
           code: 'SESSION_EXPIRED',
           status: 401,
