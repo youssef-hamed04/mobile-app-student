@@ -67,9 +67,9 @@ describe('production identity', () => {
 
   it('keeps the versioned credential writer off legacy Android and iOS runtimes', () => {
     const config = loadConfig();
-    expect(config.android.runtimeVersion).toBe('1.0.0-play-auth-v1');
+    expect(config.android.runtimeVersion).toBe('1.0.0-play-auth-v2');
     expect(config.ios.runtimeVersion).toBeUndefined();
-    expect(config.runtimeVersion).toBe('1.0.0-auth-v1');
+    expect(config.runtimeVersion).toBe('1.0.0-auth-v2');
     expect(config.version).toBe('1.0.0');
   });
 

@@ -11,9 +11,16 @@ export interface TokenPair {
   refreshToken: string;
   /** Epoch ms when the access token expires (from the server's expiresIn). */
   accessExpiresAt: number;
+  recoverySeed?: string;
+  recoveryOperation?: string;
 }
 
 const TOKEN_PAIR_VERSION = 1;
+const PROOF_BOUND_TOKEN_PAIR_VERSION = 2;
+
+function serializePair(pair: TokenPair): string {
+  return JSON.stringify({ version: pair.recoverySeed ? PROOF_BOUND_TOKEN_PAIR_VERSION : TOKEN_PAIR_VERSION, ...pair });
+}
 
 /**
  * In-memory cache in front of the Keychain so the request interceptor does
@@ -48,8 +55,12 @@ export async function hydrateTokens(): Promise<TokenPair | null> {
   if (serialized !== null) {
     try {
       const pair = JSON.parse(serialized) as (Partial<TokenPair> & { version?: unknown }) | null;
+      const bound = pair?.version === PROOF_BOUND_TOKEN_PAIR_VERSION &&
+        typeof pair.recoverySeed === 'string' && /^[0-9a-f]{64}$/.test(pair.recoverySeed) &&
+        (pair.recoveryOperation === undefined ||
+          (typeof pair.recoveryOperation === 'string' && /^[0-9a-f]{32}$/.test(pair.recoveryOperation)));
       if (
-        (pair?.version === undefined || pair.version === TOKEN_PAIR_VERSION) &&
+        (pair?.version === undefined || pair.version === TOKEN_PAIR_VERSION || bound) &&
         typeof pair?.accessToken === 'string' && pair.accessToken &&
         typeof pair.refreshToken === 'string' && pair.refreshToken
       ) {
@@ -59,6 +70,7 @@ export async function hydrateTokens(): Promise<TokenPair | null> {
           accessExpiresAt: typeof pair.accessExpiresAt === 'number' && Number.isFinite(pair.accessExpiresAt)
             ? pair.accessExpiresAt
             : readExp(pair.accessToken),
+          ...(bound ? { recoverySeed: pair.recoverySeed, recoveryOperation: pair.recoveryOperation } : {}),
         };
       }
     } catch {
@@ -95,23 +107,37 @@ export async function flushPendingTokens(): Promise<boolean> {
   if (!pair) return false;
   await queueWrite(async () => {
     if (pendingPersistence !== pair) return;
-    await secureSet(SecureKeys.tokenPair, JSON.stringify({ version: TOKEN_PAIR_VERSION, ...pair }));
+    await secureSet(SecureKeys.tokenPair, serializePair(pair));
     if (pendingPersistence === pair) pendingPersistence = null;
     await deleteLegacyTokens();
   });
   return memory === pair;
 }
 
+export async function persistRefreshOperation(pair: TokenPair, operation: string): Promise<TokenPair | null> {
+  const withOperation = { ...pair, recoveryOperation: operation };
+  await queueWrite(async () => {
+    if (memory !== pair) return;
+    await secureSet(SecureKeys.tokenPair, serializePair(withOperation));
+    if (memory === pair) memory = withOperation;
+  });
+  return memory === withOperation ? withOperation : null;
+}
+
 export async function setTokens(pair: {
   accessToken: string;
   refreshToken: string;
   expiresIn?: number;
+  recoverySeed?: string;
 }): Promise<void> {
   const accessExpiresAt = pair.expiresIn
     ? Date.now() + pair.expiresIn * 1000
     : readExp(pair.accessToken);
 
-  memory = { accessToken: pair.accessToken, refreshToken: pair.refreshToken, accessExpiresAt };
+  memory = {
+    accessToken: pair.accessToken, refreshToken: pair.refreshToken, accessExpiresAt,
+    ...(pair.recoverySeed ? { recoverySeed: pair.recoverySeed } : {}),
+  };
   hydrated = true;
   pendingPersistence = memory;
   await flushPendingTokens();

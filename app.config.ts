@@ -281,7 +281,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     // The first binary with the versioned credential reader uses a distinct
     // runtime so this writer cannot reach the embedded bundles in builds 12/13.
-    runtimeVersion: '1.0.0-play-auth-v1',
+    runtimeVersion: '1.0.0-play-auth-v2',
     package: BUNDLE_ID[VARIANT],
     googleServicesFile:
       process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
@@ -402,7 +402,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     fallbackToCacheTimeout: 0,
   },
 
-  runtimeVersion: '1.0.0-auth-v1',
+  runtimeVersion: '1.0.0-auth-v2',
 
   extra: {
     variant: VARIANT,

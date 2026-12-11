@@ -28,6 +28,20 @@ describe('token persistence across app starts', () => {
     mockBlockedDeleteKey = null;
   });
 
+  it('recovers the same pending refresh operation after the process exits', async () => {
+    const seed = 'a'.repeat(64);
+    const operation = 'b'.repeat(32);
+    await jest.isolateModulesAsync(async () => {
+      const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
+      await store.setTokens({ accessToken: 'a', refreshToken: 'r', recoverySeed: seed });
+      await store.persistRefreshOperation((await store.hydrateTokens())!, operation);
+    });
+    await jest.isolateModulesAsync(async () => {
+      const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
+      await expect(store.hydrateTokens()).resolves.toMatchObject({ refreshToken: 'r', recoverySeed: seed, recoveryOperation: operation });
+    });
+  });
+
   it('does not delete legacy credentials until the new atomic record has been written', async () => {
     mockStorage.set('auth.accessToken', 'legacy-access');
     mockStorage.set('auth.refreshToken', 'legacy-refresh');

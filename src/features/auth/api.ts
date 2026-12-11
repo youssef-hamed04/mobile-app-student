@@ -1,5 +1,8 @@
+import { Platform } from 'react-native';
+
 import { api } from '@/api/client';
 import { Endpoints } from '@/api/endpoints';
+import { createRefreshKey } from '@/api/refresh-proof';
 import type {
   AcademicYear,
   AuthorizedDevice,
@@ -17,6 +20,8 @@ export interface AuthTokens {
 
 export interface AuthResponse extends AuthTokens {
   user: User;
+  refreshRecovery?: true;
+  recoverySeed?: string;
 }
 
 export interface LoginPayload {
@@ -86,8 +91,19 @@ export interface AccountDeletionRequest {
 }
 
 export const authApi = {
-  login: (payload: LoginPayload) =>
-    api.post<AuthResponse>(Endpoints.auth.login, payload, { anonymous: true }),
+  login: async (payload: LoginPayload) => {
+    // Enrollment is opt-in. Older backends may ignore the header. The key
+    // belongs to this login only if the authenticated response confirms it.
+    const key = process.env.EXPO_PUBLIC_REFRESH_RECOVERY === 'true' &&
+        (Platform.OS === 'android' || Platform.OS === 'ios')
+      ? await createRefreshKey()
+      : null;
+    const result = await api.post<AuthResponse>(Endpoints.auth.login, payload, {
+      anonymous: true,
+      ...(key ? { headers: { 'X-Refresh-Recovery-Key': key.publicKey } } : {}),
+    });
+    return key && result.refreshRecovery ? { ...result, recoverySeed: key.seed } : result;
+  },
 
   register: (payload: RegisterPayload) =>
     api.post<AuthResponse>(Endpoints.auth.register, payload, { anonymous: true }),

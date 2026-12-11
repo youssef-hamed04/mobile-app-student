@@ -19,12 +19,14 @@ import {
   toApiError,
 } from './errors';
 import type * as MockModule from './mock';
+import { createRefreshProof, generateRefreshOperation } from './refresh-proof';
 import {
   clearTokens,
   flushPendingTokens,
   getTokensSync,
   hydrateTokens,
   isAccessTokenStale,
+  persistRefreshOperation,
   setTokens,
 } from './token-store';
 
@@ -101,7 +103,7 @@ http.interceptors.request.use(async (config) => {
     // Proactive refresh: avoids a guaranteed 401 when we already know the
     // access token is past (or nearly past) its exp.
     if (
-      isAccessTokenStale() &&
+      (isAccessTokenStale() || getTokensSync()?.recoveryOperation) &&
       !cfg._didRefresh &&
       !opts.skipRefresh &&
       !isRefreshCoolingDown()
@@ -226,27 +228,45 @@ async function refreshTokens(): Promise<void> {
       });
     }
 
+    if (tokens.recoverySeed && !tokens.recoveryOperation) {
+      let prepared;
+      try {
+        prepared = await persistRefreshOperation(tokens, await generateRefreshOperation());
+      } catch {
+        throw refreshStorageError();
+      }
+      if (!prepared) throw supersededRefresh();
+      tokens = prepared;
+    }
+
+    const active = tokens;
+
     try {
       const dh = await deviceHeaders();
-      const ask = (timeout: number) =>
-        axios.post<
+      const ask = async (timeout: number) => {
+        const proof = active.recoverySeed && active.recoveryOperation
+          ? await createRefreshProof(active.recoverySeed, active.refreshToken, active.recoveryOperation)
+          : undefined;
+        if (getTokensSync() !== active) throw supersededRefresh();
+        return axios.post<
           ApiEnvelope<{ accessToken: string; refreshToken: string; expiresIn: number }>
         >(
           '/auth/refresh',
-          { refreshToken: tokens.refreshToken },
-          { baseURL: env.apiUrl, timeout, headers: dh }
+          { refreshToken: active.refreshToken },
+          { baseURL: env.apiUrl, timeout, headers: { ...dh, ...(proof ? { 'X-Refresh-Recovery-Proof': proof } : {}) } }
         );
+      };
       const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
         if (!gotNoAnswer(e) || (await isOffline())) throw e;
         await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
-        if (getTokensSync() !== tokens) throw supersededRefresh();
+        if (getTokensSync() !== active) throw supersededRefresh();
         log.info('Retrying refresh after no response');
         return ask(REFRESH_RETRY_TIMEOUT_MS);
       });
 
-      if (getTokensSync() !== tokens) throw supersededRefresh();
+      if (getTokensSync() !== active) throw supersededRefresh();
       try {
-        await setTokens(res.data.data);
+        await setTokens({ ...res.data.data, recoverySeed: active.recoverySeed });
       } catch {
         throw refreshStorageError();
       }
@@ -254,7 +274,7 @@ async function refreshTokens(): Promise<void> {
       log.info('token refreshed');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'STORAGE_UNAVAILABLE') throw e;
-      if (getTokensSync() !== tokens) throw supersededRefresh();
+      if (getTokensSync() !== active) throw supersededRefresh();
       // Only a definitive answer from the auth server ends the session. A
       // transport failure (offline, DNS, timeout) or a transient server error
       // says nothing about the refresh token: treating it as "session
