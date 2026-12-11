@@ -27,4 +27,6 @@ Android builds 12 and 13 read `auth.accessToken` and `auth.refreshToken` separat
 
 The candidate uses runtime `1.0.0-play-auth-v2` on Android and `1.0.0-auth-v2` on iOS. A rollback bundle within either runtime must retain the v2 reader and signing capability. A store rollback must use a higher build number and retain that functionality. Builds 12 and 13 cannot serve as rollback artifacts after a successful migration.
 
+Android builds SecureStore from source with a patch applied by `npm postinstall`. The patch reports a failed disk commit before authentication advances its credential state. Recheck it when upgrading `expo-secure-store`.
+
 Keep `REFRESH_RECOVERY_ENROLLMENT_ENABLED` on the backend and `EXPO_PUBLIC_REFRESH_RECOVERY` on the native client disabled until release validation passes. Turning off backend enrollment preserves existing enrolled families. Preserve the migration and keep a proof-capable backend revision available for rollback. Older servers reject proof-bound refresh JWTs because their audience differs, so a pre-recovery server cannot be a transparent rollback after enrollment begins.
