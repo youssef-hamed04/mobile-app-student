@@ -48,11 +48,10 @@ export default function LibraryReaderScreen() {
   const { blockReason } = useProtectedScreen({});
   const open = useOpenDocument();
 
-  // The Student Web watermark, burned into every rendered page. Built once per
-  // grant: the page is large (it carries the artwork) and a new string on
-  // every render would hand the WebView the whole document again.
-  const watermarkImage = usePdfWatermarkImage();
+  // Warm the bundled artwork while the ticket is in flight. A ticket that
+  // disables it can render immediately with just the student identity.
   const ticketData = open.data;
+  const watermarkImage = usePdfWatermarkImage(ticketData?.showBrandWatermark !== false);
   const pdfHtml = React.useMemo(() => {
     if (!ticketData || watermarkImage === undefined) return null;
     return buildPdfHtml(
@@ -68,11 +67,11 @@ export default function LibraryReaderScreen() {
 
   // One request per visit. Re-requesting on a re-render would burn a reading
   // record and mint a second watermark session for the same sitting.
-  const requested = React.useRef(false);
+  const requested = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!partId || requested.current) return;
+    if (!partId || requested.current === partId) return;
     if (!capabilities.supportsSecureSurface) return;
-    requested.current = true;
+    requested.current = partId;
     open.mutate(partId);
     // `open` is a stable mutation object; depending on it would re-run this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
