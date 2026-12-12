@@ -195,6 +195,8 @@ describe('buildPdfHtml', () => {
       identity: 'Ahmed Ali',
     });
     expect(html).toContain('__swWatermark.loadImage(null');
+    expect(html).toContain('var watermarkText = "Ahmed Ali"');
+    expect(html).toContain('__swWatermark.burnText(ctx, w, h, watermarkText, pixelRatio)');
   });
 
   it('isPdfUrl ignores the signature query string', () => {

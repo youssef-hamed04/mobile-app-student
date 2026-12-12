@@ -42,10 +42,11 @@ function loadWatermarkDataUri(): Promise<string | null> {
  * swapping it in would rebuild the page and reload a document the student is
  * already reading.
  */
-export function usePdfWatermarkImage(): string | null | undefined {
+export function usePdfWatermarkImage(enabled = true): string | null | undefined {
   const [uri, setUri] = React.useState<string | null | undefined>(undefined);
 
   React.useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const settle = (value: string | null) => {
       if (active) setUri((current) => (current === undefined ? value : current));
@@ -61,7 +62,7 @@ export function usePdfWatermarkImage(): string | null | undefined {
       active = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [enabled]);
 
-  return uri;
+  return enabled ? uri : null;
 }
