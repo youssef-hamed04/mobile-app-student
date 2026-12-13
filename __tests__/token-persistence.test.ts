@@ -28,6 +28,28 @@ describe('token persistence across app starts', () => {
     mockBlockedDeleteKey = null;
   });
 
+  it('isolates QA hydration, writes, and sign-out from installed production credentials', async () => {
+    const previous = process.env.EXPO_PUBLIC_ANDROID_INTERNAL_QA;
+    process.env.EXPO_PUBLIC_ANDROID_INTERNAL_QA = 'true';
+    try {
+      mockStorage.set('auth.accessToken', 'production-access');
+      mockStorage.set('auth.refreshToken', 'production-refresh');
+      await jest.isolateModulesAsync(async () => {
+        const store = jest.requireActual<typeof TokenStore>('@/api/token-store');
+        await expect(store.hydrateTokens()).resolves.toBeNull();
+        await store.setTokens({ accessToken: 'qa-access', refreshToken: 'qa-refresh' });
+        expect(mockStorage.get('internal-qa14.auth.tokenPair')).toContain('qa-refresh');
+        await store.clearTokens();
+      });
+      expect(mockStorage.has('internal-qa14.auth.tokenPair')).toBe(false);
+      expect(mockStorage.get('auth.refreshToken')).toBe('production-refresh');
+      expect(mockStorage.get('auth.accessToken')).toBe('production-access');
+    } finally {
+      if (previous === undefined) delete process.env.EXPO_PUBLIC_ANDROID_INTERNAL_QA;
+      else process.env.EXPO_PUBLIC_ANDROID_INTERNAL_QA = previous;
+    }
+  });
+
   it('recovers the same pending refresh operation after the process exits', async () => {
     const seed = 'a'.repeat(64);
     const operation = 'b'.repeat(32);

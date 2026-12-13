@@ -9,6 +9,16 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 type Variant = 'development' | 'staging' | 'production';
 
 const VARIANT = (process.env.APP_VARIANT as Variant) ?? 'development';
+const ISOLATED_ANDROID_QA = process.env.EXPO_PUBLIC_ANDROID_INTERNAL_QA === 'true';
+
+if (ISOLATED_ANDROID_QA) {
+  if (VARIANT !== 'production' || (process.env.EAS_BUILD === 'true' && process.env.EAS_BUILD_PLATFORM !== 'android')) {
+    throw new Error('The isolated QA profile requires a store-signed Android build.');
+  }
+  if (process.env.EXPO_PUBLIC_API_URL !== 'https://student-center-auth-qa.startuppp3.workers.dev/api/v1') {
+    throw new Error('The internal binary must use the isolated QA API.');
+  }
+}
 
 /**
  * EAS project id. It is public (it is embedded in every build and in the
@@ -205,7 +215,7 @@ const SCHEME: Record<Variant, string> = {
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: NAME[VARIANT],
+  name: ISOLATED_ANDROID_QA ? 'Student Center QA' : NAME[VARIANT],
   slug: 'edu-platform-mobile',
   version: '1.0.0',
   orientation: 'default',
@@ -281,10 +291,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     // The first binary with the versioned credential reader uses a distinct
     // runtime so this writer cannot reach the embedded bundles in builds 12/13.
-    runtimeVersion: '1.0.0-play-auth-v2',
+    runtimeVersion: ISOLATED_ANDROID_QA ? '1.0.0-play-auth-qa14' : '1.0.0-play-auth-v2',
     package: BUNDLE_ID[VARIANT],
-    googleServicesFile:
-      process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
+    ...(ISOLATED_ANDROID_QA ? {} : {
+      googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
+    }),
     versionCode: 1,
     adaptiveIcon: {
       foregroundImage: './assets/images/adaptive-icon.png',
@@ -394,6 +405,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
 
   updates: {
+    ...(ISOLATED_ANDROID_QA ? { enabled: false } : {}),
     // Derived from the EAS project id (this is exactly what
     // `eas update:configure` writes). EXPO_UPDATES_URL still wins if set.
     url:

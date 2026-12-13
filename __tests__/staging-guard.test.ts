@@ -53,15 +53,27 @@ describe('environment selection per build profile', () => {
     }
   });
 
-  it('points every release profile at a real host: production, never an invented staging one', () => {
+  it('keeps the ordinary build profiles on approved hosts', () => {
     for (const [name] of Object.entries(eas.build)) {
-      const url = profileEnv(name).EXPO_PUBLIC_API_URL;
+      const env = profileEnv(name);
+      if (name === 'android-internal-qa') continue;
+      expect(env.EXPO_PUBLIC_ANDROID_INTERNAL_QA).toBeUndefined();
+      const url = env.EXPO_PUBLIC_API_URL;
       if (!url) continue;
       const host = new URL(url).hostname;
       // Development builds use the emulator's view of a laptop.
       expect([...PRODUCTION_API_HOSTS, '10.0.2.2']).toContain(host);
       expect(host).not.toMatch(/staging|stg/i);
     }
+  });
+
+  it('limits isolated recovery enrollment to the dedicated Internal Testing profile', () => {
+    const env = profileEnv('android-internal-qa');
+    expect(env.EXPO_PUBLIC_ANDROID_INTERNAL_QA).toBe('true');
+    expect(env.EXPO_PUBLIC_ENV).toBe('production');
+    expect(env.EXPO_PUBLIC_REFRESH_RECOVERY).toBe('true');
+    expect(env.EXPO_PUBLIC_API_URL).toBe('https://student-center-auth-qa.startuppp3.workers.dev/api/v1');
+    expect(env.EXPO_PUBLIC_USE_MOCKS).toBe('false');
   });
 });
 

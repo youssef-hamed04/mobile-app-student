@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { qaStoragePrefix } from '@/config/internal-qa';
+
 import { createLogger } from './logger';
 
 
@@ -36,11 +38,12 @@ export async function secureGet(
   key: SecureKey,
   { throwOnError = false } = {}
 ): Promise<string | null> {
+  const storageKey = qaStoragePrefix + key;
   try {
     if (Platform.OS === 'web') {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+      return typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey) : null;
     }
-    return await SecureStore.getItemAsync(key, OPTIONS);
+    return await SecureStore.getItemAsync(storageKey, OPTIONS);
   } catch (e) {
     log.error('read failed', { key });
     if (throwOnError) throw e;
@@ -49,16 +52,17 @@ export async function secureGet(
 }
 
 export async function secureSet(key: SecureKey, value: string): Promise<void> {
+  const storageKey = qaStoragePrefix + key;
   if (Platform.OS === 'web') {
     try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+      if (typeof localStorage !== 'undefined') localStorage.setItem(storageKey, value);
     } catch (e) {
       log.error('web write failed', { key, e: String(e) });
     }
     return;
   }
   try {
-    await SecureStore.setItemAsync(key, value, OPTIONS);
+    await SecureStore.setItemAsync(storageKey, value, OPTIONS);
   } catch (e) {
     log.error('write failed', { key });
     throw e;
@@ -66,16 +70,17 @@ export async function secureSet(key: SecureKey, value: string): Promise<void> {
 }
 
 export async function secureDelete(key: SecureKey): Promise<void> {
+  const storageKey = qaStoragePrefix + key;
   if (Platform.OS === 'web') {
     try {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(storageKey);
     } catch (e) {
       log.warn('web delete failed', { key, e: String(e) });
     }
     return;
   }
   try {
-    await SecureStore.deleteItemAsync(key, OPTIONS);
+    await SecureStore.deleteItemAsync(storageKey, OPTIONS);
   } catch (e) {
     log.warn('delete failed', { key, e: String(e) });
   }
