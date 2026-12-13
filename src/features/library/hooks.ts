@@ -148,5 +148,6 @@ export function useLibraryPurchase(materialId: string | undefined) {
 export function useOpenDocument() {
   return useMutation({
     mutationFn: (partId: string) => libraryApi.open(partId),
+    gcTime: 0,
   });
 }
