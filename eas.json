@@ -81,6 +81,7 @@
     },
     "android-internal-qa": {
       "extends": "production",
+      "autoIncrement": false,
       "env": {
         "EXPO_PUBLIC_ANDROID_INTERNAL_QA": "true",
         "EXPO_PUBLIC_API_URL": "https://student-center-auth-qa.startuppp3.workers.dev/api/v1",
