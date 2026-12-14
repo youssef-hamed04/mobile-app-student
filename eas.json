@@ -79,6 +79,19 @@
         "buildType": "apk"
       }
     },
+    "android-internal-qa": {
+      "extends": "production",
+      "autoIncrement": false,
+      "env": {
+        "EXPO_PUBLIC_ANDROID_INTERNAL_QA": "true",
+        "EXPO_PUBLIC_API_URL": "https://student-center-auth-qa.startuppp3.workers.dev/api/v1",
+        "EXPO_PUBLIC_REFRESH_RECOVERY": "true"
+      },
+      "android": {
+        "channel": "android-internal-qa",
+        "buildType": "app-bundle"
+      }
+    },
     "production:ios-simulator": {
       "extends": "production",
       "distribution": "internal",

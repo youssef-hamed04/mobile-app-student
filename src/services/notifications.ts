@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { api } from '@/api/client';
 import { Endpoints } from '@/api/endpoints';
+import { isAndroidInternalQa } from '@/config/internal-qa';
 import { releaseFeatures } from '@/config/release-features';
 import { brand } from '@/theme/palette';
 import { isSafeInternalRoute } from '@/utils/guards';
@@ -118,6 +119,7 @@ async function getPushToken(): Promise<string | null> {
 
 /** Registers the device with the backend. Safe to call repeatedly. */
 export async function registerPushToken(): Promise<string | null> {
+  if (isAndroidInternalQa) return null;
   const status = await getPermissionStatus();
   if (status !== 'granted') return null;
 

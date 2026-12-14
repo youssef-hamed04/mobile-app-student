@@ -1,12 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
+import { AppState } from 'react-native';
 
-import { onSessionEnded, resetRefreshCooldown } from '@/api/client';
+import { onSessionEnded, refreshTokens, resetRefreshCooldown } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { resetQueryCache } from '@/api/query-client';
 import { qk } from '@/api/query-keys';
 import {
   clearTokens,
+  flushPendingTokens,
+  getTokensSync,
   hydrateTokens,
   setTokens,
 } from '@/api/token-store';
@@ -36,6 +39,8 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 interface AuthContextValue {
   status: AuthStatus;
   user: User | null;
+  bootstrapError: ApiError | null;
+  retryBootstrap: () => void;
   /** Set when the session ended involuntarily, so login can explain why. */
   lastSessionError: ApiError | null;
   login: (payload: LoginPayload) => Promise<User>;
@@ -65,6 +70,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = React.useState<AuthStatus>('loading');
   const [user, setUser] = React.useState<User | null>(null);
   const [lastSessionError, setLastSessionError] = React.useState<ApiError | null>(null);
+  const [bootstrapError, setBootstrapError] = React.useState<ApiError | null>(null);
+  const [bootstrapAttempt, setBootstrapAttempt] = React.useState(0);
+  const retryBootstrap = React.useCallback(() => {
+    setBootstrapError(null);
+    setBootstrapAttempt((attempt) => attempt + 1);
+  }, []);
 
   const persistUser = React.useCallback(async (next: User | null) => {
     setUser(next);
@@ -121,13 +132,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [teardown]
   );
 
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void flushPendingTokens().catch(() => log.warn('Could not save session on foreground'));
+        if (getTokensSync()?.recoveryOperation) void refreshTokens().catch(() => undefined);
+        if (status === 'loading' && bootstrapError) retryBootstrap();
+      }
+    });
+    return () => subscription.remove();
+  }, [bootstrapError, retryBootstrap, status]);
+
   // ---- bootstrap --------------------------------------------------------
 
   React.useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      const tokens = await hydrateTokens();
+      let tokens;
+      try {
+        tokens = await hydrateTokens();
+      } catch {
+        if (!cancelled) {
+          setBootstrapError(new ApiError({
+            code: 'STORAGE_UNAVAILABLE',
+            status: 0,
+            message: 'Session storage is temporarily unavailable',
+          }));
+        }
+        return;
+      }
 
       if (!tokens) {
         if (!cancelled) setStatus('unauthenticated');
@@ -157,15 +191,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         log.warn('me() failed on bootstrap, keeping cached session', {
           e: String(e),
         });
-        if (snapshot) setStatus('authenticated');
-        else setStatus('unauthenticated');
+        if (snapshot) {
+          setStatus('authenticated');
+        } else if (e instanceof ApiError && (e.retryable || e.status >= 500)) {
+          setBootstrapError(e);
+        } else {
+          setStatus('unauthenticated');
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [persistUser]);
+  }, [bootstrapAttempt, persistUser]);
 
   // ---- actions ----------------------------------------------------------
 
@@ -224,6 +263,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       status,
       user,
+      bootstrapError,
+      retryBootstrap,
       lastSessionError,
       login,
       register,
@@ -231,7 +272,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
       clearSessionError: () => setLastSessionError(null),
     }),
-    [status, user, lastSessionError, login, register, logout, refreshUser]
+    [status, user, bootstrapError, retryBootstrap, lastSessionError, login, register, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

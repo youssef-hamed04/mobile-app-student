@@ -2,6 +2,8 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { MMKV } from 'react-native-mmkv';
 
+import { isAndroidInternalQa, qaStoragePrefix } from '@/config/internal-qa';
+
 import { createLogger } from './logger';
 
 const log = createLogger('query-cache');
@@ -13,7 +15,7 @@ const log = createLogger('query-cache');
  * only marking a key as deleted inside a store that also holds preferences.
  * What may be written is decided in `@/api/query-client` (NEVER_PERSIST_PREFIXES).
  */
-const store = new MMKV({ id: 'edu-query-cache' });
+const store = new MMKV({ id: qaStoragePrefix + 'edu-query-cache' });
 
 export const queryCacheStorage = {
   getItem: (key: string): string | null => store.getString(key) ?? null,
@@ -28,7 +30,7 @@ export const queryCacheStorage = {
  * start after the update. (No iOS build with the old store was released.)
  */
 export function deleteLegacyQueryCache(): void {
-  if (Platform.OS !== 'android') return;
+  if (Platform.OS !== 'android' || isAndroidInternalQa) return;
   try {
     const databases = new Directory(Paths.document.parentDirectory, 'databases');
     for (const name of ['RKStorage', 'RKStorage-journal']) {
