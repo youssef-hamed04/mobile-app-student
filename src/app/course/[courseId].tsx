@@ -24,6 +24,7 @@ import { SectionAccordion } from '@/features/courses/components/SectionAccordion
 import { courseAccessFlags, useCourse, useEnroll } from '@/features/courses/hooks';
 import { JoinSheet } from '@/features/enrollment/JoinSheet';
 import { AttachmentRow } from '@/features/lessons/AttachmentRow';
+import { READABLE_COLUMN } from '@/hooks/use-readable-width';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { support } from '@/services/support';
@@ -101,6 +102,7 @@ export default function CourseDetailScreen() {
         className="flex-1"
         showsVerticalScrollIndicator={false}
         contentContainerClassName="pb-8"
+        contentContainerStyle={READABLE_COLUMN}
       >
         {/* ---- hero ------------------------------------------------------ */}
         <View

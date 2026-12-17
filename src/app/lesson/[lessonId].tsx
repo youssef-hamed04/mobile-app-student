@@ -19,6 +19,7 @@ import { Text } from '@/components/ui/Text';
 import { releaseFeatures } from '@/config/release-features';
 import { AttachmentRow } from '@/features/lessons/AttachmentRow';
 import { useLesson, useMarkLessonComplete } from '@/features/lessons/hooks';
+import { READABLE_COLUMN } from '@/hooks/use-readable-width';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatDuration, formatTimecode } from '@/utils/format';
@@ -97,6 +98,7 @@ export default function LessonScreen() {
       <ScrollView
         className="flex-1"
         contentContainerClassName="pb-10"
+        contentContainerStyle={READABLE_COLUMN}
         showsVerticalScrollIndicator={false}
       >
         {/* ---- video poster / entry point -------------------------------- */}

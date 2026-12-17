@@ -219,6 +219,25 @@ describe('iOS protection wiring', () => {
     expect(secureView).toMatch(/contentHost\.hitTest\(local, with: event\)/);
   });
 
+  it('does not call an Apple silicon Mac jailbroken for having macOS system files', () => {
+    // An iPhone app on a Mac sees the Mac's file system, where /bin/bash and
+    // /usr/sbin/sshd ship with macOS. Build 1.0.3 reported every such Mac as
+    // "rooted" and refused all protected lessons (INTEGRITY_FAILED 2026-12-17).
+    const module = read('modules/content-protection/ios/ContentProtectionModule.swift');
+    const body = module.slice(module.indexOf('private func isJailbroken()'));
+    const macGuard = body.indexOf('if !ProcessInfo.processInfo.isiOSAppOnMac {');
+    const pathList = body.indexOf('"/Applications/Cydia.app"');
+    const pathCheck = body.indexOf('paths.contains(where:');
+    const sandboxProbe = body.indexOf('"/private/jailbreak-probe.txt"');
+    expect(macGuard).toBeGreaterThan(-1);
+    // The path list is consulted only off a Mac...
+    expect(macGuard).toBeLessThan(pathList);
+    expect(pathList).toBeLessThan(pathCheck);
+    // ...and the sandbox-escape probe still runs everywhere, Mac included.
+    expect(sandboxProbe).toBeGreaterThan(pathCheck);
+    expect(body.slice(macGuard, sandboxProbe)).toMatch(/\}\s*\n\s*\/\/ A sandboxed app cannot write outside its container\./);
+  });
+
   it('keeps protected video off AirPlay routing', () => {
     expect(read('src/features/video/ProtectedVideoPlayer.tsx')).toMatch(/p\.allowsExternalPlayback = false;/);
   });

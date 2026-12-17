@@ -21,6 +21,7 @@ import {
   useMarkNotificationRead,
   useNotifications,
 } from '@/features/notifications/hooks';
+import { useListGutter } from '@/hooks/use-readable-width';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import {
@@ -49,6 +50,8 @@ const KIND_ICON: Record<NotificationKind, IconName> = {
 
 export default function NotificationsScreen() {
   const { t, language } = useTranslation();
+  // iPad: keeps the rows in a centred reading column; 16 on phones.
+  const gutter = useListGutter();
   const { colors } = useTheme();
   const router = useRouter();
 
@@ -204,7 +207,7 @@ export default function NotificationsScreen() {
           maintainVisibleContentPosition={{ disabled: true }}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
           onRefresh={() => void query.refetch()}
           refreshing={query.isRefetching && !query.isFetchingNextPage}

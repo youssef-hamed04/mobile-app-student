@@ -225,11 +225,17 @@ describe('identity and build configuration', () => {
     expect(source).toMatch(/package: BUNDLE_ID\[VARIANT\]/);
   });
 
-  it('ships iOS 1.0.0 as iPhone-only and leaves Android untouched (owner decision 2026-11-11)', () => {
+  it('ships iOS 1.0.4 for iPhone and iPad and leaves Android untouched (owner decision 2026-12-17)', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- evaluates the real config
     const config = require('../app.config').default({ config: {} });
     expect(config.version).toBe('1.0.0');
-    expect(config.ios.supportsTablet).toBe(false);
+    expect(config.android.version).toBeUndefined();
+    expect(config.android.runtimeVersion).toBe('1.0.0-play');
+    expect(config.ios.version).toBe('1.0.4');
+    expect(config.ios.supportsTablet).toBe(true);
+    // iPad multitasking needs every orientation and a resizable window.
+    expect(config.orientation).toBe('default');
+    expect(config.ios.infoPlist.UIRequiresFullScreen).toBe(false);
     expect(config.ios.bundleIdentifier).toMatch(/^com\.studentcenter\.app/);
     expect(config.android.package).toBe(config.ios.bundleIdentifier);
     expect(config.android.permissions).toContain('android.permission.DETECT_SCREEN_CAPTURE');

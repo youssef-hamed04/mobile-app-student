@@ -11,6 +11,7 @@ import {
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 
 import { SCREEN_EDGES } from '@/components/layout/safe-edges';
+import { READABLE_COLUMN } from '@/hooks/use-readable-width';
 import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/utils/cn';
 
@@ -116,11 +117,16 @@ export function Screen({
         ) : undefined
       }
       {...scrollProps}
+      // iPad: a centred reading column (use-readable-width). Undefined on
+      // phones and Android, so their layout is unchanged.
+      contentContainerStyle={[READABLE_COLUMN, scrollProps?.contentContainerStyle]}
     >
       {children}
     </ScrollView>
   ) : (
-    <View className={cn('flex-1', padded && 'px-4', contentClassName)}>{children}</View>
+    <View className={cn('flex-1', padded && 'px-4', contentClassName)} style={READABLE_COLUMN}>
+      {children}
+    </View>
   );
 
   const wrapped = keyboardAvoiding && Platform.OS === 'ios' ? (
@@ -143,7 +149,9 @@ export function Screen({
       <View ref={frame} collapsable={false} onLayout={measureKeyboard} style={{ flex: 1, paddingBottom: overlap }}>
         {wrapped}
         {footer ? (
-          <View className="border-t border-border bg-surface px-4 pb-6 pt-3">{footer}</View>
+          <View className="border-t border-border bg-surface px-4 pb-6 pt-3">
+            <View style={READABLE_COLUMN}>{footer}</View>
+          </View>
         ) : null}
       </View>
     </SafeAreaView>

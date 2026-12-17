@@ -222,13 +222,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
 
   ios: {
-    // Owner decision (2026-11-11): version 1.0.0 is iPhone-only; iPad support
-    // is deferred to a later release once it has been tested on iPad. This
-    // makes the build TARGETED_DEVICE_FAMILY = 1 (iPhone). iPads can still
-    // install it in iPhone compatibility mode. Adding iPad later is allowed;
-    // removing it after a release that supported it is not, which is why it
-    // starts off.
-    supportsTablet: false,
+    // Native iPad (owner decision 2026-12-17). Builds up to 1.0.3 were
+    // iPhone-only (TARGETED_DEVICE_FAMILY = 1), so iPadOS ran them in the
+    // centred iPhone-sized compatibility window, and the fullscreen player
+    // stayed inside that window. This makes TARGETED_DEVICE_FAMILY = "1,2"
+    // with all four iPad orientations, and the app follows the iPad's own
+    // window (full screen, Split View, Slide Over, Stage Manager). Adding the
+    // iPad family cannot be undone in a later release.
+    supportsTablet: true,
+    // The App Store already has 1.0.3, so the next iOS release must be higher.
+    // iOS only: Android keeps the root `version` (its versionName and its
+    // `1.0.0-play` runtime are unchanged). With the `appVersion` runtime
+    // policy this also gives the new native build its own runtime, so an
+    // update published for the 1.0.0 runtime cannot load into it.
+    version: '1.0.4',
     bundleIdentifier: BUNDLE_ID[VARIANT],
     buildNumber: '1',
     config: {

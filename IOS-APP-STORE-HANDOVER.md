@@ -15,26 +15,57 @@ https://github.com/youssef-hamed04/mobile-app-student
 
 ## 2. Release commit
 
-Build from the tag **`ios-handover-1.0.0-iphone-r3`** (commit
-**`d5298556356ad53906951e6f678b94eb775bbccf`** on `main`, version 1.0.0,
-**iPhone only**). Check it after cloning:
+### Next release: iOS 1.0.4 (iPhone, iPad, Apple silicon Mac)
 
-```bash
-git rev-parse ios-handover-1.0.0-iphone-r3^{commit}   # d5298556356ad53906951e6f678b94eb775bbccf
-git show --no-patch ios-handover-1.0.0-iphone-r3
-```
+Build from the tag **`ios-release-1.0.4`** on `main` (its commit is given in
+the release message and by `git rev-parse ios-release-1.0.4^{commit}`). 1.0.3
+is on the App Store, so this release is **1.0.4**; it is set in
+`app.config.ts` as `ios.version` (Android keeps the root `version`, 1.0.0).
 
-This commit was verified before tagging: typecheck clean, 594 tests passing
-(iOS and Android presets), production JS bundles for iOS and Android, the iOS
-production config (`com.studentcenter.app`, 1.0.0, iPhone only, photo-library
-permission text, Arabic locale), and an unsigned EAS iOS simulator build
-(`production:ios-simulator`, build `fce0c398`) that compiled natively.
+What changed since 1.0.3:
 
-**Do not build the older tags.** Published tags are never moved, so they stay,
-superseded:
+1. **Native iPad.** `ios.supportsTablet: true`, so the build declares
+   `TARGETED_DEVICE_FAMILY = "1,2"` with all four iPad orientations and
+   multitasking (`UIRequiresFullScreen` false). Up to 1.0.3 the app was
+   iPhone-only, so iPadOS showed it in a centred iPhone-sized window, and the
+   fullscreen player stayed inside that window. Now every screen follows the
+   iPad's window, content is kept to a centred reading column of at most
+   840 pt on iPad (phones unchanged), and the player's fullscreen fills the
+   window even where iPadOS refuses an orientation lock (Split View, Slide
+   Over, Stage Manager, Mac).
+2. **Apple silicon Mac playback.** 1.0.3 called every Mac "jailbroken"
+   because macOS ships `/bin/bash` and `/usr/sbin/sshd`, which the jailbreak
+   file list looks for, so no protected lesson played on a Mac. On a Mac the
+   file list is now skipped; every other check is unchanged (sandbox-escape
+   probe, debugger, simulator, recording and external-display blocking, device
+   binding, play limits). On a Mac the app now runs as the iPad app.
+3. The app reports its iOS version (1.0.4) to the server and in Settings.
+
+**App Store Connect for 1.0.4:** add **iPad screenshots** (13-inch iPad
+display) to the version page; iPad support cannot be removed in a later
+release. Leave "iPhone and iPad Apps on Apple Silicon Macs" **on** to keep
+Mac availability (turn it off to withdraw Macs). No signing, provisioning or
+capability change: same bundle ID, same team.
+
+Build exactly as in section 14 (`eas build -p ios --profile production`).
+`production` is the only iOS store profile; it sets `APP_VARIANT=production`
+and `EXPO_PUBLIC_ENV=production`. **Never ship a build from another profile
+or without those variables**: 1.0.2 (build 3) was a development-variant build
+("EduPlatformDev"), which switches off the device-integrity gate for every
+iPhone.
+
+Sections below that say "1.0.0" or "iPhone only" describe the first release;
+where they disagree with this section, this section wins.
+
+### First release (history)
+
+The first release was built from **`ios-handover-1.0.0-iphone-r3`**
+(`d529855`, 1.0.0, iPhone only). **Do not build it or any older tag** for the
+next release. Published tags are never moved, so they stay, superseded:
 
 | Tag | Commit | Why not |
 |---|---|---|
+| `ios-handover-1.0.0-iphone-r3` | `d529855` | first release (1.0.0): iPhone only, and lacks the 1.0.4 fixes |
 | `ios-handover-1.0.0-iphone-r2` | `e1219de` | predates PR #7 (the Arabic iOS permission string's file layout, which also fixed the Android release build); `-r3` is the verified release |
 | `ios-handover-1.0.0-iphone` | `53244bc` | lacks the shared video player fix (PR #6: ticket-rotation hot swap, overlapping heartbeats, rebuffer handling) |
 | `ios-handover-1.0.0` | `b109bd0` | also still declares iPad support |
@@ -67,13 +98,11 @@ the value of `EXPO_PUBLIC_PRIVACY_POLICY_URL` built into the app.
 ```bash
 git clone https://github.com/youssef-hamed04/mobile-app-student.git
 cd mobile-app-student
-git checkout ios-handover-1.0.0-iphone-r3
-git rev-parse HEAD   # must print d5298556356ad53906951e6f678b94eb775bbccf
+git checkout ios-release-1.0.4
+git rev-parse HEAD   # must equal: git rev-parse ios-release-1.0.4^{commit}
 ```
 
-The checkout is a detached HEAD on the tag; that is expected. The copy of this
-guide inside the tag still names an older tag in this section — the guide on
-`main` (this file) is the current one.
+The checkout is a detached HEAD on the tag; that is expected.
 
 There are no submodules and no files outside the repository are needed to
 build for iOS.
@@ -96,14 +125,9 @@ npx tsc --noEmit
 npx jest --ci
 ```
 
-Expected: typecheck clean and **594 tests passing** (the same under
-`npx jest --ci -c jest.android.config.js`). `npx eslint .` reports
-pre-existing errors — React Compiler advisory rules (`react-hooks/refs`,
-`set-state-in-effect`, `immutability`) in the video player and a few hooks,
-`no-require-imports` in the JS config files and one `no-restricted-imports`;
-the exact count depends on which local folders exist. The project does not
-enable the React Compiler, the build does not run ESLint, and they do not
-affect it. `npx expo install --check` lists patch-level updates within SDK 57;
+Expected for 1.0.4: typecheck clean, **742 tests passing** (the same under
+`npx jest --ci -c jest.android.config.js`), and `npx eslint . --ext .ts,.tsx`
+with no problems. `npx expo install --check` lists patch-level updates within SDK 57;
 they were reviewed and deliberately not applied so iOS ships the same
 dependency set as the tested Android build.
 
@@ -240,12 +264,14 @@ Store build:
 npx eas-cli@latest build -p ios --profile production
 ```
 
-- Version **1.0.0** (`app.config.ts`). The **build number is remote** and
-  auto-incremented by EAS: the iOS counter was initialized at 1 on
-  11 November 2026, so the first store build will be **2**. Ignore the
+- iOS version **1.0.4** (`ios.version` in `app.config.ts`; the root `version`
+  1.0.0 is Android's). The **build number is remote** and auto-incremented
+  by EAS (`appVersionSource: remote`). If you build in your own Expo project
+  or with Xcode, use any build number not yet uploaded for 1.0.4. Ignore the
   `ios.buildNumber: '1'` in `app.config.ts` (EAS warns about it).
-- Minimum iOS **16.4**. Devices: **iPhone only** (`supportsTablet: false`,
-  generated `TARGETED_DEVICE_FAMILY = 1`) — see section 23.
+- Minimum iOS **16.4**. Devices: **iPhone and iPad** (`supportsTablet: true`,
+  generated `TARGETED_DEVICE_FAMILY = "1,2"`) — see section 23. Apple
+  silicon Macs run the iPad app.
 - Do not run `expo prebuild` and commit an `ios/` folder: the project is
   managed, and `/ios` is ignored on purpose.
 
@@ -260,7 +286,7 @@ codesign -d --entitlements :- ipa/Payload/*.app | grep -A1 aps-environment
 ls ipa/Payload/*.app/PrivacyInfo.xcprivacy ipa/Payload/*.app/ar.lproj
 ```
 
-Expected: `com.studentcenter.app`, `1.0.0`, your build number, display name
+Expected: `com.studentcenter.app`, `1.0.4`, your build number, display name
 **Student Center**, `ITSAppUsesNonExemptEncryption = false`, the photo-library
 string only (no camera, microphone or Face ID strings), no arbitrary loads,
 `aps-environment = production`, a privacy manifest, and Arabic strings.
@@ -311,13 +337,14 @@ into App Store Connect → App Review Information.
 
 1. TestFlight build passes the section 21 checks.
 2. Fill the version page: screenshots in the iPhone size App Store Connect
-   requires (no iPad screenshots — the app is iPhone-only), description,
+   requires **and the 13-inch iPad size** (the app supports iPad from
+   1.0.4), description,
    keywords, support URL, privacy URL, age rating, App Privacy, review
    information.
 3. Select the build and submit for review. Release manually unless the owner
    asks otherwise.
 
-## 21. Checks that need a real iPhone
+## 21. Checks that need a real iPhone, iPad and Mac
 
 Not verifiable without hardware; do them on a TestFlight build:
 
@@ -338,14 +365,30 @@ Not verifiable without hardware; do them on a TestFlight build:
    and PDF scrolling/zoom all respond.
 5. Course attachment PDFs open (this viewer was blank on iOS before this
    release) and library documents open; a 100+ page PDF on an older iPhone.
-6. Fullscreen and rotation on iPhone. If an iPad is at hand, a quick sanity
-   check that the app opens and plays in iPhone compatibility mode (App Review
-   may launch it there); no iPad layout work is expected for 1.0.
+6. Fullscreen and rotation on iPhone.
 7. Push notification received and tapping it opens the right screen.
 8. Arabic: right-to-left layout after the language switch, the Arabic photo
    permission prompt, and the "Protected content" app-switcher overlay text.
 9. Account deletion request, sign-out, and "Cancel deletion" from the login screen.
 10. Pending-device behaviour on a second device.
+11. **iPad (1.0.4):** the app fills the screen (no centred iPhone window) in
+    portrait and landscape; lists sit in a centred column; Split View at 1/3,
+    1/2 and 2/3, Slide Over and Stage Manager resize correctly; the keyboard
+    does not cover login and search fields.
+12. **iPad player:** fullscreen enter/exit in portrait and landscape fills the
+    whole display with the picture letterboxed, not cropped; rotate during
+    playback; in Split View the fullscreen button still switches to the
+    full-window layout; controls, seeking, quality, speed and the watermark
+    all work; a screenshot and a recording are blanked or shielded as on
+    iPhone.
+13. **Apple silicon Mac (1.0.4):** a protected lesson plays (1.0.3 refused
+    every Mac). Then check what macOS does: a screenshot (Shift-Command-3/4)
+    and a QuickTime or Shift-Command-5 recording of a playing lesson — is the
+    picture blank, and does the app detect the recording? Connect an external
+    display — is it blocked? Report the result to the owner; it decides
+    whether Macs stay available.
+14. **Jailbroken iPhone, if one is available:** still refused with the
+    integrity message (the Mac change must not reach iPhones).
 
 ## 22. Common problems, versioning and rollback
 
@@ -357,36 +400,48 @@ Not verifiable without hardware; do them on a TestFlight build:
 | `aps-environment` is `development` in the IPA | built with a development/ad-hoc profile — use the App Store profile |
 | Rejected under 3.1.1 / 3.1.3 (purchases outside the app) | section 24 — do not add links or purchase wording; the response is an owner decision |
 | Rejected under 4.2 (minimum functionality) | point to native protected playback, watch progress and "continue watching", push notifications, the protected PDF reader, Arabic/English with RTL |
-| Build declares iPad (device family 1,2) | built from the old tag `ios-handover-1.0.0` — use `ios-handover-1.0.0-iphone-r3` (section 2) |
-| Video stops or restarts after a few minutes | built from `ios-handover-1.0.0-iphone` or older, which lack the PR #6 player fix — build `ios-handover-1.0.0-iphone-r3` (section 2) |
+| iPad shows a centred iPhone-sized window | built from a 1.0.0-era tag (`supportsTablet: false`) — build `ios-release-1.0.4` (section 2) |
+| "Protected lessons can't be played on rooted, jailbroken or emulated devices" on every Mac | built before 1.0.4 — build `ios-release-1.0.4` (section 2) |
+| Version rejected by App Store Connect as not higher than 1.0.3 | `ios.version` changed or an old tag built — 1.0.4 is set in `app.config.ts` |
+| Video stops or restarts after a few minutes | built from `ios-handover-1.0.0-iphone` or older, which lack the PR #6 player fix — build `ios-release-1.0.4` (section 2) |
 
-- **Versioning:** keep `version` in `app.config.ts` as the marketing version
-  (1.0.0 now). Build numbers come from EAS. A new store version for a native
-  change means bumping `version` (which also moves the OTA runtime).
+- **Versioning:** the iOS marketing version is `ios.version` in
+  `app.config.ts` (1.0.4 now); the root `version` is Android's (1.0.0). Build
+  numbers come from EAS. A new iOS store version means bumping `ios.version`,
+  which also moves the iOS OTA runtime.
 - **OTA updates:** the iOS build follows the `production` channel with
-  runtime `appVersion`. An update published to that channel for runtime
-  1.0.0 reaches installed iOS apps — coordinate with the owner before
+  runtime `appVersion`, so 1.0.4 has runtime `1.0.4`. An update published to
+  that channel for runtime 1.0.4 reaches installed 1.0.4 apps — coordinate with the owner before
   publishing anything.
 - **Rollback:** App Store releases cannot be pulled back to an older binary.
   Use phased release, keep the previous build in TestFlight, fix forward with a
   new build, or (JS-only problems) publish a corrective OTA update to the
   `production` channel for the same runtime.
 
-## 23. Devices: iPhone only for 1.0.0 (owner decision, 11 November 2026)
+## 23. Devices: iPhone, iPad and Apple silicon Mac from 1.0.4 (owner decision, 17 December 2026)
 
-Version 1.0.0 targets **iPhone only**: `ios.supportsTablet: false`, so the
-generated Xcode project has `TARGETED_DEVICE_FAMILY = 1` and no iPad orientation
-key (verified by generating the project and by an EAS iOS Simulator build of
-this configuration). iPad support is deferred to a later release.
+1.0.0 to 1.0.3 were **iPhone only** (`supportsTablet: false`,
+`TARGETED_DEVICE_FAMILY = 1`), so iPads ran them in the centred iPhone-sized
+compatibility window. From **1.0.4** the app is a native iPad app as well:
 
-- No iPad screenshots and no iPad layout or multitasking review for 1.0.0.
-- iPads can still install the app in iPhone compatibility mode, so iPad students
-  are not locked out; they get the phone layout.
-- To add iPad later: set `supportsTablet: true`, test layout, rotation and
-  multitasking on a real iPad (`UIRequiresFullScreen` is false, so Split View and
-  Slide Over apply), add iPad screenshots, and ship it as a new version. Adding a
-  device family later is fine; removing one after a release that had it is not.
-- Android is unaffected: `supportsTablet` is an iOS-only setting.
+- `ios.supportsTablet: true`; the generated project has
+  `TARGETED_DEVICE_FAMILY = "1,2"`, all four iPad orientations, and
+  `UIRequiresFullScreen` false, so Split View, Slide Over and Stage Manager
+  apply. Adding the iPad family cannot be undone in a later release.
+- Screens fill the iPad window; list and text content sit in a centred column
+  of at most 840 pt (`src/hooks/use-readable-width.ts`). Phones and Android
+  are unchanged.
+- The protected player fills the whole window in fullscreen and in landscape,
+  with the picture letterboxed (`contentFit="contain"`), never cropped.
+  Where iPadOS refuses the orientation lock (multitasking, Mac), fullscreen
+  still switches to the full-window layout.
+- **Apple silicon Mac:** the Mac runs the iPad app. Availability is the App
+  Store Connect setting "iPhone and iPad Apps on Apple Silicon Macs".
+  Protection on a Mac is weaker than on an iPhone or iPad: test whether macOS
+  screenshots and screen recordings are blanked by the secure surface and
+  detected (section 21), and decide on Mac availability from that result.
+- Needs iPad screenshots on the version page (section 20) and the section 21
+  checks on a real iPad and a real Mac.
 
 ## 24. Unresolved App Store policy risk — purchases made outside the app (3.1.1 / 3.1.3)
 

@@ -20,6 +20,7 @@ import { Text } from '@/components/ui/Text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useSupportTickets } from '@/features/support/hooks';
 import { STATUS_TONE } from '@/features/support/status';
+import { useListGutter } from '@/hooks/use-readable-width';
 import { useTranslation } from '@/hooks/use-translation';
 import { support } from '@/services/support';
 import type { SupportTicketSummary } from '@/types/domain';
@@ -40,6 +41,8 @@ import { formatRelative } from '@/utils/format';
  */
 export default function SupportScreen() {
   const { t } = useTranslation();
+  // iPad: keeps the rows in a centred reading column; 16 on phones.
+  const gutter = useListGutter();
   const router = useRouter();
   const { user } = useAuth();
 
@@ -65,7 +68,7 @@ export default function SupportScreen() {
             onPress={() => router.push(`/support/${item.id}`)}
           />
         )}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
         onRefresh={() => void query.refetch()}
         refreshing={query.isRefetching && !query.isFetchingNextPage}
