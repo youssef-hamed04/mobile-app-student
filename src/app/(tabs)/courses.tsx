@@ -26,6 +26,7 @@ import { progressionLabelKey } from '@/features/auth/study-type';
 import type { CourseFilters } from '@/features/courses/api';
 import { CourseCard } from '@/features/courses/components/CourseCard';
 import { useCourseList } from '@/features/courses/hooks';
+import { useListGutter } from '@/hooks/use-readable-width';
 import { useTranslation } from '@/hooks/use-translation';
 import type { CourseSummary } from '@/types/domain';
 
@@ -41,6 +42,8 @@ type Sort = NonNullable<CourseFilters['sort']>;
  */
 export default function CoursesScreen() {
   const { t } = useTranslation();
+  // iPad: keeps the rows in a centred reading column; 16 on phones.
+  const gutter = useListGutter();
 
   const [sort, setSort] = React.useState<Sort>('newest');
   const [freeOnly, setFreeOnly] = React.useState(false);
@@ -146,7 +149,7 @@ export default function CoursesScreen() {
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
           onRefresh={() => void query.refetch()}
           refreshing={query.isRefetching && !query.isFetchingNextPage}

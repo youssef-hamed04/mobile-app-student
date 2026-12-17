@@ -24,6 +24,7 @@ import { SEARCH_DEBOUNCE_MS } from '@/constants';
 import { useLibraryBrowse, useMyLibrary } from '@/features/library/hooks';
 import { useWallet } from '@/features/wallet/hooks';
 import { useDebouncedValue } from '@/hooks/use-debounce';
+import { useListGutter } from '@/hooks/use-readable-width';
 import { useTranslation } from '@/hooks/use-translation';
 import type { LibraryMaterialSummary, MyLibraryItem } from '@/types/domain';
 import { formatMoney, localizedName } from '@/utils/format';
@@ -45,6 +46,8 @@ type Tab = 'browse' | 'mine';
  */
 export default function LibraryScreen() {
   const { t, language } = useTranslation();
+  // iPad: keeps the rows in a centred reading column; 16 on phones.
+  const gutter = useListGutter();
   const router = useRouter();
 
   const [tab, setTab] = React.useState<Tab>('browse');
@@ -137,7 +140,7 @@ export default function LibraryScreen() {
               onPress={() => router.push(`/library/${item.id}`)}
             />
           )}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
           onRefresh={() => void browse.refetch()}
           refreshing={browse.isRefetching && !browse.isFetchingNextPage}
@@ -183,7 +186,7 @@ export default function LibraryScreen() {
               onPress={() => router.push(`/library/reader/${item.partId}`)}
             />
           )}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
           onRefresh={() => void mine.refetch()}
           refreshing={mine.isRefetching && !mine.isFetchingNextPage}
