@@ -15,6 +15,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Text } from '@/components/ui/Text';
 import { CourseCard } from '@/features/courses/components/CourseCard';
 import { useMyCourses } from '@/features/courses/hooks';
+import { useListGutter } from '@/hooks/use-readable-width';
 import { useTranslation } from '@/hooks/use-translation';
 import type { CourseSummary } from '@/types/domain';
 
@@ -30,6 +31,8 @@ type Tab = 'active' | 'completed' | 'inactive';
  */
 export default function MyCoursesScreen() {
   const { t } = useTranslation();
+  // iPad: keeps the rows in a centred reading column; 16 on phones.
+  const gutter = useListGutter();
   const router = useRouter();
   const [tab, setTab] = React.useState<Tab>('active');
 
@@ -102,7 +105,7 @@ export default function MyCoursesScreen() {
           maintainVisibleContentPosition={{ disabled: true }}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
           onRefresh={() => void query.refetch()}
           refreshing={query.isRefetching && !query.isFetchingNextPage}

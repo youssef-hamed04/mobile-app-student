@@ -728,15 +728,22 @@ export function ProtectedVideoPlayer({
     if (orientationPending.current) return;
     orientationPending.current = true;
     const next = !(isFullscreen || width > height);
+    // The orientation lock is best effort. iPadOS refuses it in Split View,
+    // Slide Over and Stage Manager (and on a Mac), where the window is not
+    // the device's to rotate. Fullscreen there is the immersive layout
+    // filling whatever window the app has, so the toggle must not depend on
+    // the lock succeeding.
     try {
       await ScreenOrientation.lockAsync(
         next
           ? ScreenOrientation.OrientationLock.LANDSCAPE
           : ScreenOrientation.OrientationLock.PORTRAIT_UP
       );
-      if (mounted.current) setFullscreen(next);
     } catch {
       log.warn('Orientation lock unavailable');
+    }
+    try {
+      if (mounted.current) setFullscreen(next);
     } finally {
       orientationPending.current = false;
     }

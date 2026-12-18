@@ -23,6 +23,7 @@ import {
   useWallet,
   useWalletTransactions,
 } from '@/features/wallet/hooks';
+import { useListGutter } from '@/hooks/use-readable-width';
 import { useTranslation } from '@/hooks/use-translation';
 import type { WalletTransaction } from '@/types/domain';
 import { formatDateTime, formatMoney } from '@/utils/format';
@@ -42,6 +43,8 @@ import { formatDateTime, formatMoney } from '@/utils/format';
  */
 export default function WalletScreen() {
   const { t, language } = useTranslation();
+  // iPad: keeps the rows in a centred reading column; 16 on phones.
+  const gutter = useListGutter();
   const router = useRouter();
 
   const wallet = useWallet();
@@ -74,7 +77,7 @@ export default function WalletScreen() {
         data={transactions.data?.items ?? []}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => <TransactionRow tx={item} />}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
         onRefresh={() => {
           void wallet.refetch();

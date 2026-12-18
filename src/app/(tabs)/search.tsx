@@ -15,6 +15,7 @@ import { ListSkeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { SEARCH_MIN_CHARS } from '@/constants';
 import { useRecentSearches, useSearch } from '@/features/search/hooks';
+import { READABLE_COLUMN } from '@/hooks/use-readable-width';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { MIN_TOUCH_TARGET } from '@/theme/tokens';
@@ -104,6 +105,7 @@ export default function SearchScreen() {
       <ScrollView
         className="flex-1"
         contentContainerClassName="px-4 pb-8"
+        contentContainerStyle={READABLE_COLUMN}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

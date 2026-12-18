@@ -292,18 +292,27 @@ public class ContentProtectionModule: Module {
     #if targetEnvironment(simulator)
       return false
     #else
-      let paths = [
-        "/Applications/Cydia.app",
-        "/Applications/Sileo.app",
-        "/Library/MobileSubstrate/MobileSubstrate.dylib",
-        "/bin/bash",
-        "/usr/sbin/sshd",
-        "/etc/apt",
-        "/private/var/lib/apt/"
-      ]
-      if paths.contains(where: { FileManager.default.fileExists(atPath: $0) }) {
-        return true
+      // These files only mean "jailbroken" on an iPhone or iPad. An iPhone
+      // app on an Apple silicon Mac sees the Mac's own file system, where
+      // /bin/bash and /usr/sbin/sshd ship with macOS, so every Mac failed this
+      // list and could play no protected lesson. The sandbox probe below
+      // still runs there: a Mac app sandbox cannot write outside its
+      // container either.
+      if !ProcessInfo.processInfo.isiOSAppOnMac {
+        let paths = [
+          "/Applications/Cydia.app",
+          "/Applications/Sileo.app",
+          "/Library/MobileSubstrate/MobileSubstrate.dylib",
+          "/bin/bash",
+          "/usr/sbin/sshd",
+          "/etc/apt",
+          "/private/var/lib/apt/"
+        ]
+        if paths.contains(where: { FileManager.default.fileExists(atPath: $0) }) {
+          return true
+        }
       }
+
       // A sandboxed app cannot write outside its container.
       let probe = "/private/jailbreak-probe.txt"
       do {

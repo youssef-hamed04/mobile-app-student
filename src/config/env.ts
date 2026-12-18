@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { z } from 'zod';
 
 import { stagingTargetsProduction } from './staging-guard';
@@ -84,7 +85,13 @@ function read(): Env {
       accountDeletionUrl: process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL || undefined,
     },
     appVariant: (Constants.expoConfig?.extra?.variant as string) ?? 'development',
-    appVersion: Constants.expoConfig?.version ?? '0.0.0',
+    // iOS has its own version (`ios.version` in app.config.ts, ahead of
+    // Android). The root `version` alone would report the Android version
+    // from an iOS build: in the device list, support messages and settings.
+    appVersion:
+      (Platform.OS === 'ios' ? Constants.expoConfig?.ios?.version : undefined) ??
+      Constants.expoConfig?.version ??
+      '0.0.0',
   };
 
   const parsed = schema.safeParse(raw);
