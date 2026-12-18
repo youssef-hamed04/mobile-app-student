@@ -166,6 +166,14 @@ const REFRESH_RETRY_TIMEOUT_MS = 8_000;
 
 const gotNoAnswer = (e: unknown) => !(e instanceof AxiosError) || !e.response;
 
+/**
+ * No reply, or a gateway's reply in place of the API's. Either way the API may
+ * have used up the token. 500, 503 and 429 are not here: those are a server
+ * asking to be left alone, which the cooldown does.
+ */
+const mayHaveRotated = (e: unknown) =>
+  gotNoAnswer(e) || [502, 504].includes((e as AxiosError).response?.status ?? 0);
+
 async function isOffline(): Promise<boolean> {
   const state = await NetInfo.fetch().catch(() => null);
   return state?.isConnected === false || state?.isInternetReachable === false;
@@ -281,7 +289,7 @@ async function refreshTokens(): Promise<void> {
         }
       };
       const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
-        if (!gotNoAnswer(e) || (await isOffline())) throw e;
+        if (!mayHaveRotated(e) || (await isOffline())) throw e;
         await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
         if (getTokensSync() !== active) throw supersededRefresh();
         log.info('Retrying refresh after no response');
@@ -289,8 +297,12 @@ async function refreshTokens(): Promise<void> {
       });
 
       if (getTokensSync() !== active) throw supersededRefresh();
+      // A captive portal answers 200 with its own page. Saving that would
+      // destroy the pair, and the pending operation, that can still recover.
+      const issued = (res.data as typeof res.data | undefined)?.data;
+      if (!issued?.accessToken || !issued.refreshToken) throw new Error('Not a token reply');
       try {
-        await setTokens({ ...res.data.data, recoverySeed: active.recoverySeed });
+        await setTokens({ ...issued, recoverySeed: active.recoverySeed });
       } catch {
         throw refreshStorageError();
       }
@@ -316,11 +328,14 @@ async function refreshTokens(): Promise<void> {
       }
 
       const err = toApiError(e.response.status, e.response.data);
-      const definitive =
+      // A proxy or firewall page has a status but none of our error codes, and
+      // knows nothing about the session.
+      const fromApi = typeof (e.response.data as { code?: unknown } | null)?.code === 'string';
+      const definitive = fromApi && (
         e.response.status === 400 ||
         e.response.status === 401 ||
         e.response.status === 403 ||
-        SESSION_ENDING.has(err.code);
+        SESSION_ENDING.has(err.code));
       if (!definitive) {
         // A 5xx or a 429 from the auth server. The refresh token is probably
         // still good; the server is simply unable to answer right now.

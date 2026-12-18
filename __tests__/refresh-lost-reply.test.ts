@@ -32,7 +32,12 @@ function refused(status: number) {
   const config = { headers: new AxiosHeaders() };
   return new AxiosError('refused', 'ERR', config, null, {
     status,
-    data: { success: false, error: { code: status === 401 ? 'SESSION_EXPIRED' : 'SERVER_ERROR' } },
+    // The backend's envelope carries the code both nested and flat.
+    data: {
+      success: false,
+      error: { code: status === 401 ? 'SESSION_EXPIRED' : 'SERVER_ERROR' },
+      code: status === 401 ? 'SESSION_EXPIRED' : 'SERVER_ERROR',
+    },
     statusText: '',
     headers: {},
     config,
@@ -186,6 +191,45 @@ describe('a refresh whose reply is lost', () => {
     await jest.runAllTimersAsync();
     await done;
     expect(getTokensSync()).toBeNull();
+  });
+
+  // The host's edge answers these itself, possibly after the API has already
+  // rotated the token: the same case as no answer at all.
+  it.each([502, 504])('asks again straight away after an edge %i', async (status) => {
+    post.mockRejectedValueOnce(refused(status)).mockResolvedValueOnce(reply);
+    const done = refreshTokens();
+    await jest.runAllTimersAsync();
+    await done;
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(getTokensSync()?.refreshToken).toBe('r2');
+  });
+
+  it.each([400, 401, 403])('is not signed out by a proxy page with status %i', async (status) => {
+    const ended = jest.fn();
+    const off = onSessionEnded(ended);
+    const page = refused(status);
+    (page.response as AxiosResponse).data = '<html>blocked</html>';
+    post.mockRejectedValue(page);
+    const done = refreshTokens().catch((e: unknown) => e);
+    await jest.runAllTimersAsync();
+    await done;
+    off();
+    expect(getTokensSync()?.refreshToken).toBe('r1');
+    expect(isRefreshCoolingDown()).toBe(true);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a web page', '<html>welcome to the wifi</html>'],
+    ['an empty envelope', { success: true }],
+    ['half a pair', { data: { accessToken: 'a2' } }],
+  ])('does not replace good credentials with %s', async (_name, data) => {
+    post.mockResolvedValue({ data });
+    const done = refreshTokens().catch((e: unknown) => e);
+    await jest.runAllTimersAsync();
+    expect(await done).toMatchObject({ code: 'SERVER_UNREACHABLE' });
+    expect(getTokensSync()?.refreshToken).toBe('r1');
+    expect(await SecureStorage.secureGet(SecureStorage.SecureKeys.tokenPair)).toContain('r1');
   });
 
   it('waits only briefly while the phone is offline, where asking costs the server nothing', async () => {

@@ -41,6 +41,9 @@ interface AuthContextValue {
   user: User | null;
   bootstrapError: ApiError | null;
   retryBootstrap: () => void;
+  /** The saved session could not be read twice in a row; `startOver` drops it. */
+  canStartOver: boolean;
+  startOver: () => void;
   /** Set when the session ended involuntarily, so login can explain why. */
   lastSessionError: ApiError | null;
   login: (payload: LoginPayload) => Promise<User>;
@@ -76,6 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setBootstrapError(null);
     setBootstrapAttempt((attempt) => attempt + 1);
   }, []);
+
+  const startOver = React.useCallback(() => {
+    void clearTokens().catch(() => undefined).then(() => {
+      setBootstrapError(null);
+      setStatus('unauthenticated');
+    });
+  }, []);
+  const canStartOver = bootstrapError?.code === 'STORAGE_UNAVAILABLE' && bootstrapAttempt > 0;
 
   const persistUser = React.useCallback(async (next: User | null) => {
     setUser(next);
@@ -265,6 +276,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       bootstrapError,
       retryBootstrap,
+      canStartOver,
+      startOver,
       lastSessionError,
       login,
       register,
@@ -272,7 +285,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
       clearSessionError: () => setLastSessionError(null),
     }),
-    [status, user, bootstrapError, retryBootstrap, lastSessionError, login, register, logout, refreshUser]
+    [status, user, bootstrapError, retryBootstrap, canStartOver, startOver, lastSessionError, login, register, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

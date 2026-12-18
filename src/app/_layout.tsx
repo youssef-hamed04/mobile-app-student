@@ -121,7 +121,7 @@ function QueryProviders({ children }: { children: React.ReactNode }) {
 }
 
 function RootNavigator() {
-  const { status, bootstrapError, retryBootstrap } = useAuth();
+  const { status, bootstrapError, retryBootstrap, canStartOver, startOver } = useAuth();
   const { t } = useTranslation();
   const restoring = useIsRestoring();
   React.useEffect(() => {
@@ -191,8 +191,10 @@ function RootNavigator() {
           <ErrorState
             error={bootstrapError}
             onRetry={retryBootstrap}
-            onSecondary={bootstrapError.retryable ? undefined : retryBootstrap}
-            secondaryLabel={t('common.retry')}
+            onSecondary={
+              canStartOver ? startOver : bootstrapError.retryable ? undefined : retryBootstrap
+            }
+            secondaryLabel={t(canStartOver ? 'auth.login' : 'common.retry')}
           />
         </View>
       ) : null}

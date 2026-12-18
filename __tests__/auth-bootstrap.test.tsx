@@ -9,8 +9,11 @@ import type { User } from '@/types/domain';
 
 jest.mock('@/features/auth/api', () => ({ authApi: { me: jest.fn() } }));
 jest.mock('@/api/client', () => ({ onSessionEnded: () => () => undefined }));
+const mockHydrate = jest.fn(async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: 0 }));
+const mockClear = jest.fn(async () => undefined);
 jest.mock('@/api/token-store', () => ({
-  hydrateTokens: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: 0 }),
+  hydrateTokens: () => mockHydrate(),
+  clearTokens: () => mockClear(),
   flushPendingTokens: async () => false,
 }));
 jest.mock('@/services/secure-storage', () => ({
@@ -39,4 +42,26 @@ it('keeps a restored session retryable when profile loading gets HTTP 503 before
   act(() => result.current.retryBootstrap());
   await waitFor(() => expect(result.current.status).toBe('authenticated'));
   expect(result.current.user).toEqual(user);
+});
+
+it('offers a way out when the saved session stays unreadable, but not on the first failure', async () => {
+  mockHydrate.mockRejectedValue(new Error('Keystore unavailable'));
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <AuthProvider>{children}</AuthProvider>
+    </QueryClientProvider>
+  );
+  const { result } = renderHook(useAuth, { wrapper });
+
+  await waitFor(() => expect(result.current.bootstrapError?.code).toBe('STORAGE_UNAVAILABLE'));
+  expect(result.current.canStartOver).toBe(false);
+  act(() => result.current.retryBootstrap());
+  await waitFor(() => expect(result.current.canStartOver).toBe(true));
+  expect(mockClear).not.toHaveBeenCalled();
+
+  act(() => result.current.startOver());
+  await waitFor(() => expect(result.current.status).toBe('unauthenticated'));
+  expect(mockClear).toHaveBeenCalledTimes(1);
+  expect(result.current.bootstrapError).toBeNull();
 });
