@@ -67,7 +67,15 @@ describe('environment selection per build profile', () => {
     }
   });
 
-  it('limits isolated recovery enrollment to the dedicated Internal Testing profile', () => {
+  it('ships the store build recovery-capable, on the live API, and never as the QA binary', () => {
+    const env = profileEnv('production');
+    expect(env.EXPO_PUBLIC_REFRESH_RECOVERY).toBe('true');
+    expect(env.EXPO_PUBLIC_ANDROID_INTERNAL_QA).toBeUndefined();
+    expect(env.EXPO_PUBLIC_API_URL).toBe(PROD_API);
+    expect(env.EXPO_PUBLIC_ENV).toBe('production');
+  });
+
+  it('keeps the isolated QA API in the dedicated Internal Testing profile', () => {
     const env = profileEnv('android-internal-qa');
     expect(env.EXPO_PUBLIC_ANDROID_INTERNAL_QA).toBe('true');
     expect(env.EXPO_PUBLIC_ENV).toBe('production');

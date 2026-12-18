@@ -19,7 +19,7 @@ import {
   toApiError,
 } from './errors';
 import type * as MockModule from './mock';
-import { createRefreshProof, generateRefreshOperation } from './refresh-proof';
+import { createRefreshProof, generateRefreshOperation, learnServerClock } from './refresh-proof';
 import {
   clearTokens,
   flushPendingTokens,
@@ -116,7 +116,7 @@ http.interceptors.request.use(async (config) => {
     }
   }
 
-  const dh = await deviceHeaders();
+  const dh = await readDeviceHeaders();
   for (const [k, v] of Object.entries(dh)) cfg.headers.set(k, v);
 
   cfg.headers.set('Accept-Language', currentLanguageHeader());
@@ -173,7 +173,8 @@ async function isOffline(): Promise<boolean> {
 
 /** True while a recent refresh failure means another attempt is pointless. */
 export function isRefreshCoolingDown(now = Date.now()): boolean {
-  return now < refreshBlockedUntil;
+  // A clock set back meanwhile must not stretch the wait to hours.
+  return now < refreshBlockedUntil && refreshBlockedUntil - now <= REFRESH_COOLDOWN_MS;
 }
 
 /** Test seam, and used on sign-in so a fresh session starts unencumbered. */
@@ -187,6 +188,13 @@ function refreshStorageError(operation: 'read' | 'write' = 'write'): ApiError {
     code: 'STORAGE_UNAVAILABLE',
     status: 0,
     message: 'Could not access session storage',
+  });
+}
+
+/** An unreadable device identity is a storage fault, not a reason to sign out. */
+function readDeviceHeaders(): Promise<Record<string, string>> {
+  return deviceHeaders().catch(() => {
+    throw refreshStorageError('read');
   });
 }
 
@@ -242,8 +250,8 @@ async function refreshTokens(): Promise<void> {
     const active = tokens;
 
     try {
-      const dh = await deviceHeaders();
-      const ask = async (timeout: number) => {
+      const dh = await readDeviceHeaders();
+      const send = async (timeout: number) => {
         const proof = active.recoverySeed && active.recoveryOperation
           ? await createRefreshProof(active.recoverySeed, active.refreshToken, active.recoveryOperation)
           : undefined;
@@ -255,6 +263,22 @@ async function refreshTokens(): Promise<void> {
           { refreshToken: active.refreshToken },
           { baseURL: env.apiUrl, timeout, headers: { ...dh, ...(proof ? { 'X-Refresh-Recovery-Proof': proof } : {}) } }
         );
+      };
+      // The server knows the proof is ours but cannot take it: the phone's
+      // clock is wrong, or the network stack delivered the same request twice.
+      // Sign the same operation once more, by the server's clock.
+      const ask = async (timeout: number) => {
+        const sentAt = Date.now();
+        try {
+          return await send(timeout);
+        } catch (e) {
+          const refusal = e instanceof AxiosError ? e.response : undefined;
+          const body = refusal?.data as { code?: unknown; timestamp?: unknown } | null | undefined;
+          if (!active.recoverySeed || body?.code !== 'REFRESH_PROOF_RETRY') throw e;
+          learnServerClock(body.timestamp, sentAt, Date.now());
+          log.info('Signing the refresh again with server time');
+          return send(timeout);
+        }
       };
       const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
         if (!gotNoAnswer(e) || (await isOffline())) throw e;
