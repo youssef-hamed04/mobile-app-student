@@ -21,6 +21,7 @@ import {
   useMarkNotificationRead,
   useNotifications,
 } from '@/features/notifications/hooks';
+import { useOnForeground } from '@/hooks/use-app-state';
 import { useListGutter } from '@/hooks/use-readable-width';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
@@ -65,6 +66,8 @@ export default function NotificationsScreen() {
   React.useEffect(() => {
     void getPermissionStatus().then(setPermission);
   }, []);
+  // The student may be coming back from the system settings.
+  useOnForeground(() => void getPermissionStatus().then(setPermission));
 
   const enablePush = async () => {
     const outcome = await requestPermission();

@@ -10,6 +10,7 @@ import { qk } from '@/api/query-keys';
 import { CountBadge } from '@/components/ui/Badge';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { useOnForeground } from '@/hooks/use-app-state';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { registerPushToken, setBadgeCount } from '@/services/notifications';
@@ -78,6 +79,10 @@ export default function TabsLayout() {
   React.useEffect(() => {
     if (status === 'authenticated') void registerPushToken();
   }, [status]);
+  // ...and again on return, for permission granted in the system settings.
+  useOnForeground(() => {
+    if (status === 'authenticated') void registerPushToken();
+  });
 
   if (status === 'unauthenticated') return <Redirect href="/(auth)/login" />;
 

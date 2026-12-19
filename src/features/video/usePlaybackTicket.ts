@@ -35,6 +35,10 @@ const REISSUABLE_TERMINATIONS = new Set<string>([
  * holds the released id, and the grant it described is over. That is an
  * expiry, so it gets the expiry's "reload" (a fresh ticket through every
  * issuance check), not "you're not allowed to play this video".
+ *
+ * The hook asks for that fresh ticket by itself first (see `reissue`), so a
+ * lost answer does not stop the lesson; the reload screen is what is left when
+ * the server refuses it.
  */
 const SESSION_ALREADY_ENDED = 'Playback session already ended';
 
@@ -104,6 +108,12 @@ export function usePlaybackTicket(
   }, [ticket]);
   /** The heartbeat on the wire, if any: beats never overlap (see `beat`). */
   const beatInFlightRef = React.useRef<Promise<void> | null>(null);
+  /**
+   * The ticket obtained by an automatic re-issue, until the server accepts a
+   * beat on it. If that one is ended too, the lesson stops instead of asking
+   * again: something other than a lost answer is ending these grants.
+   */
+  const unprovenReissueRef = React.useRef<string | null>(null);
 
   const reportPosition = React.useCallback(
     (positionSeconds: number, watchedDeltaSeconds: number) => {
@@ -171,6 +181,9 @@ export function usePlaybackTicket(
       const active = ticketRef.current;
       if (active) {
         void videoApi.release(active.ticketId).catch(() => undefined);
+        // At once: after an unmount nothing re-renders to clear it, and a
+        // replacement still on the wire must see that the lesson is closed.
+        ticketRef.current = null;
         setTicket(null);
       }
     };
@@ -212,6 +225,40 @@ export function usePlaybackTicket(
     /** A response for a ticket that is no longer the current one is stale. */
     const isStale = (sent: PlaybackTicket) => ticketRef.current?.ticketId !== sent.ticketId;
 
+    /**
+     * Replaces a grant that is simply over with a fresh one, without stopping
+     * the lesson. It is the same request the reload button makes, so the
+     * server runs every issuance check again, and the player swaps to it like
+     * any rotation. Returns false when the student must decide instead. A
+     * network failure throws nothing away: the next beat finds the same ended
+     * ticket and tries again.
+     */
+    const reissue = async (sent: PlaybackTicket): Promise<boolean> => {
+      if (!videoId || unprovenReissueRef.current === sent.ticketId) return false;
+      if (!contentProtection.canPlayProtectedContent()) return false;
+      let issued: PlaybackTicket;
+      try {
+        issued = await videoApi.requestTicket(videoId);
+      } catch (e) {
+        const refusal = asApiError(e);
+        if (!isStale(sent) && refusal.status >= 400 && refusal.status < 500) {
+          setError(refusal);
+          setPhase('denied');
+        }
+        return true;
+      }
+      if (isStale(sent)) {
+        // The lesson closed or reloaded meanwhile: hand the slot back.
+        void videoApi.release(issued.ticketId).catch(() => undefined);
+        return true;
+      }
+      log.info('ended ticket replaced', { ticketId: issued.ticketId });
+      unprovenReissueRef.current = issued.ticketId;
+      ticketRef.current = issued;
+      setTicket(issued);
+      return true;
+    };
+
     const send = async (sent: PlaybackTicket) => {
       const delta = watchedDeltaRef.current;
       watchedDeltaRef.current = 0;
@@ -244,6 +291,9 @@ export function usePlaybackTicket(
           // act on. Those keep their meaning (an expired grant is re-issued by
           // "reload"; a device problem says so) instead of collapsing into a
           // generic "not allowed".
+          if (reason === SESSION_ALREADY_ENDED || reason === 'PLAYBACK_TICKET_EXPIRED') {
+            if (await reissue(sent)) return;
+          }
           if (REISSUABLE_TERMINATIONS.has(reason) || reason === SESSION_ALREADY_ENDED) {
             const code: ApiErrorCode =
               reason === SESSION_ALREADY_ENDED
@@ -263,6 +313,8 @@ export function usePlaybackTicket(
           );
           return;
         }
+
+        if (unprovenReissueRef.current === sent.ticketId) unprovenReissueRef.current = null;
 
         if (res.ticket) {
           log.info('ticket rotated');
@@ -317,7 +369,7 @@ export function usePlaybackTicket(
       clearInterval(id);
       clearTimeout(rotateId);
     };
-  }, [ticket, phase]);
+  }, [ticket, phase, videoId]);
 
   // ---- expiry safety net -------------------------------------------------
 
