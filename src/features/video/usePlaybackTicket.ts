@@ -42,6 +42,14 @@ const REISSUABLE_TERMINATIONS = new Set<string>([
  */
 const SESSION_ALREADY_ENDED = 'Playback session already ended';
 
+/**
+ * Every request for a ticket counts towards the student's hourly allowance,
+ * answered or not. So an ended ticket is replaced at most this many times, this
+ * far apart, before the reload screen hands the choice to the student.
+ */
+const REISSUE_ATTEMPTS = 3;
+const REISSUE_SPACING_MS = 30_000;
+
 export type TicketPhase =
   | 'idle'
   | 'authorizing'
@@ -114,6 +122,8 @@ export function usePlaybackTicket(
    * again: something other than a lost answer is ending these grants.
    */
   const unprovenReissueRef = React.useRef<string | null>(null);
+  /** Failed attempts to replace one ended ticket. */
+  const reissueFailuresRef = React.useRef({ ticketId: '', count: 0, lastAt: 0 });
 
   const reportPosition = React.useCallback(
     (positionSeconds: number, watchedDeltaSeconds: number) => {
@@ -226,26 +236,53 @@ export function usePlaybackTicket(
     const isStale = (sent: PlaybackTicket) => ticketRef.current?.ticketId !== sent.ticketId;
 
     /**
+     * Makes a ticket the current one: visible to the next beat at once, not
+     * only after the re-render. Playback is authorised again, so an expiry
+     * noticed while the answer was on the wire (returning from the background)
+     * no longer holds.
+     */
+    const adopt = (next: PlaybackTicket) => {
+      ticketRef.current = next;
+      setTicket(next);
+      setError(null);
+      setPhase('ready');
+    };
+
+    /**
      * Replaces a grant that is simply over with a fresh one, without stopping
      * the lesson. It is the same request the reload button makes, so the
      * server runs every issuance check again, and the player swaps to it like
      * any rotation. Returns false when the student must decide instead. A
-     * network failure throws nothing away: the next beat finds the same ended
-     * ticket and tries again.
+     * failure that says nothing about access (no network, a server error) is
+     * retried by later beats, which find the same ended ticket.
      */
     const reissue = async (sent: PlaybackTicket): Promise<boolean> => {
       if (!videoId || unprovenReissueRef.current === sent.ticketId) return false;
       if (!contentProtection.canPlayProtectedContent()) return false;
+      const failures =
+        reissueFailuresRef.current.ticketId === sent.ticketId
+          ? reissueFailuresRef.current
+          : { ticketId: sent.ticketId, count: 0, lastAt: 0 };
+      if (failures.count >= REISSUE_ATTEMPTS) return false;
+      if (failures.count > 0 && Date.now() - failures.lastAt < REISSUE_SPACING_MS) return true;
       let issued: PlaybackTicket;
       try {
         issued = await videoApi.requestTicket(videoId);
       } catch (e) {
         const refusal = asApiError(e);
-        if (!isStale(sent) && refusal.status >= 400 && refusal.status < 500) {
+        if (isStale(sent)) return true;
+        const transient = [408, 425].includes(refusal.status);
+        if (refusal.status >= 400 && refusal.status < 500 && !transient) {
           setError(refusal);
           setPhase('denied');
+          return true;
         }
-        return true;
+        reissueFailuresRef.current = {
+          ...failures,
+          count: failures.count + 1,
+          lastAt: Date.now(),
+        };
+        return failures.count + 1 < REISSUE_ATTEMPTS;
       }
       if (isStale(sent)) {
         // The lesson closed or reloaded meanwhile: hand the slot back.
@@ -254,8 +291,7 @@ export function usePlaybackTicket(
       }
       log.info('ended ticket replaced', { ticketId: issued.ticketId });
       unprovenReissueRef.current = issued.ticketId;
-      ticketRef.current = issued;
-      setTicket(issued);
+      adopt(issued);
       return true;
     };
 
@@ -292,6 +328,9 @@ export function usePlaybackTicket(
           // "reload"; a device problem says so) instead of collapsing into a
           // generic "not allowed".
           if (reason === SESSION_ALREADY_ENDED || reason === 'PLAYBACK_TICKET_EXPIRED') {
+            // The server records nothing for an ended ticket, so what was
+            // watched since the last beat goes out with the next one.
+            watchedDeltaRef.current += delta;
             if (await reissue(sent)) return;
           }
           if (REISSUABLE_TERMINATIONS.has(reason) || reason === SESSION_ALREADY_ENDED) {
@@ -318,9 +357,7 @@ export function usePlaybackTicket(
 
         if (res.ticket) {
           log.info('ticket rotated');
-          // Visible to the next beat at once, not only after the re-render.
-          ticketRef.current = res.ticket;
-          setTicket(res.ticket);
+          adopt(res.ticket);
         }
       } catch (e) {
         if (isStale(sent)) return;

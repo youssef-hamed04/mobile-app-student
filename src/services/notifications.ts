@@ -124,6 +124,8 @@ async function getPushToken(): Promise<string | null> {
  */
 let registeredThisRun: string | null = null;
 let registering: Promise<string | null> | null = null;
+/** Moves on at sign-out, so a registration that outlives it changes nothing. */
+let signIn = 0;
 
 /**
  * Registers the device with the backend. Safe to call repeatedly: it costs a
@@ -132,14 +134,18 @@ let registering: Promise<string | null> | null = null;
  * notifications in Android or iOS Settings while the app was open.
  */
 export function registerPushToken(): Promise<string | null> {
-  registering ??= register().finally(() => {
-    registering = null;
-  });
+  if (!registering) {
+    const current: Promise<string | null> = register().finally(() => {
+      if (registering === current) registering = null;
+    });
+    registering = current;
+  }
   return registering;
 }
 
 async function register(): Promise<string | null> {
   if (isAndroidInternalQa) return null;
+  const startedIn = signIn;
   const status = await getPermissionStatus();
   if (status !== 'granted') return null;
 
@@ -149,7 +155,7 @@ async function register(): Promise<string | null> {
   await configureAndroidChannels();
 
   const token = await getPushToken();
-  if (!token) return null;
+  if (!token || startedIn !== signIn) return null;
 
   try {
     await api.post(Endpoints.notifications.registerPushToken, {
@@ -157,6 +163,7 @@ async function register(): Promise<string | null> {
       platform: Platform.OS,
       provider: 'expo',
     });
+    if (startedIn !== signIn) return null;
     kv.set(KvKeys.pushToken, token);
     registeredThisRun = token;
     log.info('push token registered');
@@ -169,7 +176,9 @@ async function register(): Promise<string | null> {
 
 /** Called on logout so the next account on this device doesn't inherit pushes. */
 export async function unregisterPushToken(): Promise<void> {
+  signIn += 1;
   registeredThisRun = null;
+  registering = null;
   const token = kv.getString(KvKeys.pushToken);
   if (!token) return;
 

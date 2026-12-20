@@ -16,7 +16,12 @@ jest.mock('@/services/content-protection', () => ({
     getState: () => ({ available: true, recording: false, externalDisplay: false }),
   },
 }));
-jest.mock('@/hooks/use-app-state', () => ({ useOnForeground: () => undefined }));
+let mockForeground: () => void = () => undefined;
+jest.mock('@/hooks/use-app-state', () => ({
+  useOnForeground: (cb: () => void) => {
+    mockForeground = cb;
+  },
+}));
 
 const mockRequestTicket = jest.fn();
 const mockHeartbeat = jest.fn();
@@ -301,6 +306,55 @@ describe('usePlaybackTicket: rotation keeps one play and a continuous heartbeat'
       await beat();
       expect(result.current.phase).toBe('denied');
       expect(result.current.error?.code).toBe('NOT_ENROLLED');
+    });
+
+    it('does not spend the hourly ticket allowance on a failing server', async () => {
+      const { result } = await start();
+      mockRequestTicket.mockClear();
+      mockRequestTicket.mockRejectedValue(
+        new ApiError({ code: 'SERVER_ERROR', status: 503, message: 'down' })
+      );
+      const askedAt: number[] = [];
+      for (let s = 0; s < 600; s += 1) {
+        await act(async () => {
+          jest.advanceTimersByTime(1_000);
+          await flush();
+        });
+        if (mockRequestTicket.mock.calls.length > askedAt.length) askedAt.push(s);
+      }
+      expect(askedAt).toHaveLength(3);
+      expect(askedAt[1]! - askedAt[0]!).toBeGreaterThanOrEqual(29);
+      expect(askedAt[2]! - askedAt[1]!).toBeGreaterThanOrEqual(29);
+      expect(result.current.phase).toBe('expired');
+    });
+
+    it('plays on when the app returned to the foreground while the replacement was on the wire', async () => {
+      const { result } = await start();
+      let answer: (t: unknown) => void = () => undefined;
+      mockRequestTicket.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      await beat();
+      await act(async () => {
+        jest.setSystemTime(Date.now() + TTL * 1000);
+        mockForeground();
+      });
+      expect(result.current.phase).toBe('expired');
+      await act(async () => {
+        answer(ticket(2, Date.now()));
+        await flush();
+      });
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.error).toBeNull();
+      expect(result.current.ticket?.ticketId).toBe('t2');
+    });
+
+    it('reports the time watched on the ended ticket once, on its replacement', async () => {
+      const { result } = await start();
+      act(() => result.current.reportPosition(100, 12));
+      await beat();
+      await beat();
+      const last = mockHeartbeat.mock.calls.at(-1)!;
+      expect(last[0]).toBe('t2');
+      expect(last[1]).toMatchObject({ watchedDeltaSeconds: 12 });
     });
 
     it('asks once: a replacement that is ended as well leaves the reload screen', async () => {

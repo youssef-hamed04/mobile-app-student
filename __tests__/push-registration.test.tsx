@@ -137,6 +137,23 @@ it('registers for the next student after a sign-out', async () => {
   expect(mockPost).toHaveBeenCalledTimes(2);
 });
 
+it('a registration that outlives the sign-out does not stand in for the next student', async () => {
+  mockStatus = 'granted';
+  const app = launch();
+  let answer: (v: unknown) => void = () => undefined;
+  mockPost.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  const first = app.registerPushToken();
+  for (let i = 0; i < 20 && !mockPost.mock.calls.length; i += 1) await Promise.resolve();
+  expect(mockPost).toHaveBeenCalledTimes(1);
+
+  await app.unregisterPushToken();
+  const next = app.registerPushToken(); // the next student, the old answer still out
+  answer({ ok: true });
+  expect(await first).toBeNull();
+  expect(await next).toBe(TOKEN);
+  expect(mockPost).toHaveBeenCalledTimes(2);
+});
+
 describe('the signed-in shell', () => {
   // The first load of the shell compiles its whole import tree.
   beforeAll(() => void require('../src/app/(tabs)/_layout'), 60_000);
