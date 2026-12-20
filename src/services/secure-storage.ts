@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { qaStoragePrefix } from '@/config/internal-qa';
+
 import { createLogger } from './logger';
 
 
@@ -21,6 +23,7 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 export const SecureKeys = {
+  tokenPair: 'auth.tokenPair',
   accessToken: 'auth.accessToken',
   refreshToken: 'auth.refreshToken',
   sessionId: 'auth.sessionId',
@@ -31,50 +34,53 @@ export const SecureKeys = {
 
 export type SecureKey = (typeof SecureKeys)[keyof typeof SecureKeys];
 
-export async function secureGet(key: SecureKey): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    try {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
-    } catch {
-      return null;
-    }
-  }
+export async function secureGet(
+  key: SecureKey,
+  { throwOnError = false } = {}
+): Promise<string | null> {
+  const storageKey = qaStoragePrefix + key;
   try {
-    return await SecureStore.getItemAsync(key, OPTIONS);
+    if (Platform.OS === 'web') {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey) : null;
+    }
+    return await SecureStore.getItemAsync(storageKey, OPTIONS);
   } catch (e) {
-    log.error('read failed', { key, e: String(e) });
+    log.error('read failed', { key });
+    if (throwOnError) throw e;
     return null;
   }
 }
 
 export async function secureSet(key: SecureKey, value: string): Promise<void> {
+  const storageKey = qaStoragePrefix + key;
   if (Platform.OS === 'web') {
     try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+      if (typeof localStorage !== 'undefined') localStorage.setItem(storageKey, value);
     } catch (e) {
       log.error('web write failed', { key, e: String(e) });
     }
     return;
   }
   try {
-    await SecureStore.setItemAsync(key, value, OPTIONS);
+    await SecureStore.setItemAsync(storageKey, value, OPTIONS);
   } catch (e) {
-    log.error('write failed', { key, e: String(e) });
+    log.error('write failed', { key });
     throw e;
   }
 }
 
 export async function secureDelete(key: SecureKey): Promise<void> {
+  const storageKey = qaStoragePrefix + key;
   if (Platform.OS === 'web') {
     try {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(storageKey);
     } catch (e) {
       log.warn('web delete failed', { key, e: String(e) });
     }
     return;
   }
   try {
-    await SecureStore.deleteItemAsync(key, OPTIONS);
+    await SecureStore.deleteItemAsync(storageKey, OPTIONS);
   } catch (e) {
     log.warn('delete failed', { key, e: String(e) });
   }
@@ -83,6 +89,7 @@ export async function secureDelete(key: SecureKey): Promise<void> {
 /** Wipes auth material only. The device identity survives logout on purpose. */
 export async function secureClearSession(): Promise<void> {
   await Promise.all([
+    secureDelete(SecureKeys.tokenPair),
     secureDelete(SecureKeys.accessToken),
     secureDelete(SecureKeys.refreshToken),
     secureDelete(SecureKeys.sessionId),

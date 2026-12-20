@@ -12,6 +12,10 @@ const REDACT = [
   'token',
   'accessToken',
   'refreshToken',
+  'recoveryseed',
+  'recoveryoperation',
+  'recoveryproof',
+  'refresh-recovery',
   'authorization',
   'playbackToken',
   'ticket',
@@ -23,7 +27,8 @@ const REDACT = [
 ];
 
 export function redact(value: unknown, depth = 0): unknown {
-  if (depth > 4 || value == null) return value;
+  if (value == null) return value;
+  if (depth > 4) return '«redacted»';
   if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
   if (typeof value !== 'object') return value;
 

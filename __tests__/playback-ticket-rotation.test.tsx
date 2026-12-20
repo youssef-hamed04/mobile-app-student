@@ -16,7 +16,12 @@ jest.mock('@/services/content-protection', () => ({
     getState: () => ({ available: true, recording: false, externalDisplay: false }),
   },
 }));
-jest.mock('@/hooks/use-app-state', () => ({ useOnForeground: () => undefined }));
+let mockForeground: () => void = () => undefined;
+jest.mock('@/hooks/use-app-state', () => ({
+  useOnForeground: (cb: () => void) => {
+    mockForeground = cb;
+  },
+}));
 
 const mockRequestTicket = jest.fn();
 const mockHeartbeat = jest.fn();
@@ -29,6 +34,8 @@ jest.mock('../src/features/video/api', () => ({
   },
 }));
 
+// eslint-disable-next-line import/first
+import { ApiError } from '../src/api/errors';
 // eslint-disable-next-line import/first
 import { usePlaybackTicket } from '../src/features/video/usePlaybackTicket';
 
@@ -215,61 +222,181 @@ describe('usePlaybackTicket: rotation keeps one play and a continuous heartbeat'
     expect(mockRequestTicket).toHaveBeenCalledTimes(1);
   });
 
-  it('a rotation whose answer is lost ends in a reloadable expiry, not a denial', async () => {
-    // Android emulator, 2026-12-01: the app went to the background while
-    // playing. The rotation beat reached the server, which rotated and RELEASED
-    // the old ticket, but the answer never came back (SERVER_UNREACHABLE). The
-    // next beat on the old id was answered "Playback session already ended",
-    // and the lesson showed "You're not allowed to play this video" with no way
-    // back but closing it. The grant simply ended: ask for a new one.
+  describe('a rotation whose answer is lost', () => {
+    // Infinix X6728, 2026-12-20, and an emulator before it: the rotation beat
+    // reached the server, which rotated and RELEASED the old ticket, but the
+    // answer never came back. The next beat on the old id is answered "Playback
+    // session already ended", and the lesson used to stop on a reload screen.
     const released = new Set<string>();
     let n = 1;
-    mockRequestTicket.mockImplementation(async () => ticket(n, Date.now()));
     let loseNextAnswer = false;
-    mockHeartbeat.mockImplementation(async (id: string) => {
-      if (released.has(id)) {
-        return { ok: false, terminate: { reason: 'Playback session already ended' } };
+    const flush = async () => {
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    };
+    const beat = () =>
+      act(async () => {
+        jest.advanceTimersByTime(30_000);
+        await flush();
+      });
+
+    const start = async () => {
+      released.clear();
+      n = 1;
+      loseNextAnswer = false;
+      mockRelease.mockClear();
+      mockRequestTicket.mockImplementation(async () => ticket(n, Date.now()));
+      mockHeartbeat.mockImplementation(async (id: string) => {
+        if (released.has(id)) {
+          return { ok: false, terminate: { reason: 'Playback session already ended' } };
+        }
+        if (loseNextAnswer) {
+          loseNextAnswer = false;
+          released.add(id);
+          n += 1;
+          throw Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' });
+        }
+        return { ok: true };
+      });
+      const hook = renderHook(() => usePlaybackTicket('video-1'), { wrapper });
+      await act(flush);
+      expect(hook.result.current.ticket?.ticketId).toBe('t1');
+      loseNextAnswer = true;
+      await beat();
+      // A lost beat alone never ends playback.
+      expect(hook.result.current.phase).toBe('ready');
+      return hook;
+    };
+
+    it('is replaced by a fresh ticket without stopping the lesson', async () => {
+      const { result } = await start();
+      await beat();
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.error).toBeNull();
+      expect(result.current.ticket?.ticketId).toBe('t2');
+      expect(mockRequestTicket).toHaveBeenCalledTimes(2);
+
+      // The next beats go out on the new ticket, and a later loss recovers too.
+      await beat();
+      expect(mockHeartbeat.mock.calls.at(-1)![0]).toBe('t2');
+      loseNextAnswer = true;
+      await beat();
+      await beat();
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.ticket?.ticketId).toBe('t3');
+    });
+
+    it('keeps trying while the network is down, then recovers', async () => {
+      const { result } = await start();
+      mockRequestTicket.mockRejectedValueOnce(
+        Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+      );
+      await beat();
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.ticket?.ticketId).toBe('t1');
+      await beat();
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.ticket?.ticketId).toBe('t2');
+    });
+
+    it('stops with the server\'s own reason when the fresh ticket is refused', async () => {
+      const { result } = await start();
+      mockRequestTicket.mockRejectedValueOnce(
+        new ApiError({ code: 'NOT_ENROLLED', status: 403, message: 'no' })
+      );
+      await beat();
+      expect(result.current.phase).toBe('denied');
+      expect(result.current.error?.code).toBe('NOT_ENROLLED');
+    });
+
+    it('does not spend the hourly ticket allowance on a failing server', async () => {
+      const { result } = await start();
+      mockRequestTicket.mockClear();
+      mockRequestTicket.mockRejectedValue(
+        new ApiError({ code: 'SERVER_ERROR', status: 503, message: 'down' })
+      );
+      const askedAt: number[] = [];
+      for (let s = 0; s < 600; s += 1) {
+        await act(async () => {
+          jest.advanceTimersByTime(1_000);
+          await flush();
+        });
+        if (mockRequestTicket.mock.calls.length > askedAt.length) askedAt.push(s);
       }
-      if (loseNextAnswer) {
-        loseNextAnswer = false;
-        released.add(id);
-        n += 1;
-        throw Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' });
-      }
-      return { ok: true };
+      expect(askedAt).toHaveLength(3);
+      expect(askedAt[1]! - askedAt[0]!).toBeGreaterThanOrEqual(29);
+      expect(askedAt[2]! - askedAt[1]!).toBeGreaterThanOrEqual(29);
+      expect(result.current.phase).toBe('expired');
     });
 
-    const { result } = renderHook(() => usePlaybackTicket('video-1'), { wrapper });
-    await act(async () => {
-      await Promise.resolve();
+    it('plays on when the app returned to the foreground while the replacement was on the wire', async () => {
+      const { result } = await start();
+      let answer: (t: unknown) => void = () => undefined;
+      mockRequestTicket.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      await beat();
+      await act(async () => {
+        jest.setSystemTime(Date.now() + TTL * 1000);
+        mockForeground();
+      });
+      expect(result.current.phase).toBe('expired');
+      await act(async () => {
+        answer(ticket(2, Date.now()));
+        await flush();
+      });
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.error).toBeNull();
+      expect(result.current.ticket?.ticketId).toBe('t2');
     });
-    expect(result.current.ticket?.ticketId).toBe('t1');
 
-    // The server rotates on this beat; its answer is lost on the way back.
-    loseNextAnswer = true;
-    await act(async () => {
-      jest.advanceTimersByTime(30_000);
-      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    it('reports the time watched on the ended ticket once, on its replacement', async () => {
+      const { result } = await start();
+      act(() => result.current.reportPosition(100, 12));
+      await beat();
+      await beat();
+      const last = mockHeartbeat.mock.calls.at(-1)!;
+      expect(last[0]).toBe('t2');
+      expect(last[1]).toMatchObject({ watchedDeltaSeconds: 12 });
     });
-    // A lost beat alone never ends playback.
-    expect(result.current.phase).toBe('ready');
 
-    // The next beat still carries t1, which the server has released.
-    await act(async () => {
-      jest.advanceTimersByTime(30_000);
-      for (let i = 0; i < 4; i += 1) await Promise.resolve();
-    });
-    expect(result.current.phase).toBe('expired');
-    expect(result.current.error?.code).toBe('PLAYBACK_TICKET_EXPIRED');
+    it('asks once: a replacement that is ended as well leaves the reload screen', async () => {
+      const { result } = await start();
+      released.add('t2');
+      await beat();
+      expect(result.current.ticket?.ticketId).toBe('t2');
+      await beat();
+      expect(result.current.phase).toBe('expired');
+      expect(result.current.error?.code).toBe('PLAYBACK_TICKET_EXPIRED');
+      expect(mockRequestTicket).toHaveBeenCalledTimes(2);
 
-    // Reload asks for a new grant (the server runs every issuance check again).
-    await act(async () => {
-      result.current.reload();
-      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+      // Reload still works from there.
+      n = 3;
+      await act(async () => {
+        result.current.reload();
+        await flush();
+      });
+      expect(result.current.phase).toBe('ready');
+      expect(result.current.ticket?.ticketId).toBe('t3');
     });
-    expect(result.current.phase).toBe('ready');
-    expect(result.current.ticket?.ticketId).toBe('t2');
-    expect(mockRequestTicket).toHaveBeenCalledTimes(2);
+
+    it('never resumes a stream the server revoked', async () => {
+      const { result } = await start();
+      mockHeartbeat.mockResolvedValue({ ok: false, terminate: { reason: 'NOT_ENROLLED' } });
+      await beat();
+      expect(result.current.phase).toBe('terminated');
+      expect(mockRequestTicket).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the slot back when the lesson closes while the replacement is on the wire', async () => {
+      const { unmount } = await start();
+      let answer: (t: unknown) => void = () => undefined;
+      mockRequestTicket.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      await beat();
+      unmount();
+      await act(async () => {
+        answer(ticket(2, Date.now()));
+        await flush();
+      });
+      expect(mockRelease).toHaveBeenCalledWith('t2');
+    });
   });
 
   it('a new request starts clean: no frame shows the previous video\'s refusal', async () => {

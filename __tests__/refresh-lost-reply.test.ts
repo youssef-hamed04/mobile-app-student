@@ -2,12 +2,16 @@ import NetInfo from '@react-native-community/netinfo';
 import axios, { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 
 import {
+  http,
   isRefreshCoolingDown,
   onSessionEnded,
   refreshTokens,
   resetRefreshCooldown,
 } from '@/api/client';
-import { clearTokens, getTokensSync, setTokens } from '@/api/token-store';
+import * as TokenStore from '@/api/token-store';
+import * as SecureStorage from '@/services/secure-storage';
+
+const { clearTokens, getTokensSync, setTokens } = TokenStore;
 
 /**
  * Regression: the laptop running the emulator woke up on a bad connection and
@@ -28,7 +32,12 @@ function refused(status: number) {
   const config = { headers: new AxiosHeaders() };
   return new AxiosError('refused', 'ERR', config, null, {
     status,
-    data: { success: false, error: { code: status === 401 ? 'SESSION_EXPIRED' : 'SERVER_ERROR' } },
+    // The backend's envelope carries the code both nested and flat.
+    data: {
+      success: false,
+      error: { code: status === 401 ? 'SESSION_EXPIRED' : 'SERVER_ERROR' },
+      code: status === 401 ? 'SESSION_EXPIRED' : 'SERVER_ERROR',
+    },
     statusText: '',
     headers: {},
     config,
@@ -54,6 +63,47 @@ describe('a refresh whose reply is lost', () => {
     jest.useRealTimers();
     resetRefreshCooldown();
     await clearTokens();
+  });
+
+  it.each([
+    [401, 'PLAYBACK_TICKET_EXPIRED'],
+    [403, 'PLAYBACK_DENIED'],
+    [401, undefined],
+  ])('does not rotate tokens for a playback refusal (%s, %s)', async (status, code) => {
+    const adapter = async (config: AxiosResponse['config']) => {
+      throw new AxiosError('playback refusal', 'ERR', config, null, {
+        status,
+        data: { code },
+        statusText: '',
+        headers: {},
+        config,
+      });
+    };
+    post.mockResolvedValue(reply);
+    await expect(http.post('/playback/heartbeat', {}, { adapter })).rejects.toMatchObject({
+      code: code ?? 'UNAUTHORIZED',
+    });
+    expect(post).not.toHaveBeenCalled();
+    expect(getTokensSync()?.refreshToken).toBe('r1');
+  });
+
+  it('reports a storage outage when an auth request fails before token hydration', async () => {
+    jest.spyOn(TokenStore, 'getTokensSync').mockReturnValue(null);
+    jest.spyOn(TokenStore, 'hydrateTokens').mockRejectedValue(new Error('Keystore unavailable'));
+    const adapter = async (config: AxiosResponse['config']) => {
+      throw new AxiosError('auth required', 'ERR', config, null, {
+        status: 401,
+        data: { code: 'UNAUTHORIZED' },
+        statusText: '',
+        headers: {},
+        config,
+      });
+    };
+
+    await expect(http.get('/auth/me', { adapter })).rejects.toMatchObject({
+      code: 'STORAGE_UNAVAILABLE',
+    });
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('is asked for again within the server’s 30 s grace, and keeps the session', async () => {
@@ -86,6 +136,46 @@ describe('a refresh whose reply is lost', () => {
     expect(getTokensSync()?.refreshToken).toBe('r1');
   });
 
+  it('saves a received successor together and retries only persistence after a write failure', async () => {
+    const storage = jest.requireActual<typeof SecureStorage>(
+      '@/services/secure-storage',
+    );
+    const save = storage.secureSet;
+    let rejectNextPair = true;
+    const nativeWrite = jest.spyOn(storage, 'secureSet').mockImplementation((key, value) => {
+      if (key === SecureStorage.SecureKeys.tokenPair && rejectNextPair) {
+        rejectNextPair = false;
+        return Promise.reject(new Error('native store unavailable'));
+      }
+      return save(key, value);
+    });
+    post.mockResolvedValueOnce(reply);
+
+    await expect(refreshTokens()).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
+    expect(getTokensSync()?.refreshToken).toBe('r2');
+    await refreshTokens();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    const pairWrites = nativeWrite.mock.calls.filter(([key]) => key === 'auth.tokenPair');
+    expect(pairWrites).toHaveLength(2);
+
+    expect(JSON.parse(pairWrites[1]?.[1] ?? 'null')).toMatchObject({
+      accessToken: 'a2',
+      refreshToken: 'r2',
+    });
+  });
+
+  it('does not restore tokens when an in-flight refresh finishes after sign-out', async () => {
+    post.mockImplementationOnce(async () => {
+      await clearTokens();
+      return reply;
+    });
+
+    await expect(refreshTokens()).rejects.toMatchObject({ code: 'UNKNOWN' });
+    expect(getTokensSync()).toBeNull();
+    expect(await SecureStorage.secureGet(SecureStorage.SecureKeys.tokenPair)).toBeNull();
+  });
+
   it('is not repeated when the server did answer', async () => {
     post.mockRejectedValue(refused(503));
     const done = refreshTokens().catch((e: unknown) => e);
@@ -101,6 +191,45 @@ describe('a refresh whose reply is lost', () => {
     await jest.runAllTimersAsync();
     await done;
     expect(getTokensSync()).toBeNull();
+  });
+
+  // The host's edge answers these itself, possibly after the API has already
+  // rotated the token: the same case as no answer at all.
+  it.each([502, 504])('asks again straight away after an edge %i', async (status) => {
+    post.mockRejectedValueOnce(refused(status)).mockResolvedValueOnce(reply);
+    const done = refreshTokens();
+    await jest.runAllTimersAsync();
+    await done;
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(getTokensSync()?.refreshToken).toBe('r2');
+  });
+
+  it.each([400, 401, 403])('is not signed out by a proxy page with status %i', async (status) => {
+    const ended = jest.fn();
+    const off = onSessionEnded(ended);
+    const page = refused(status);
+    (page.response as AxiosResponse).data = '<html>blocked</html>';
+    post.mockRejectedValue(page);
+    const done = refreshTokens().catch((e: unknown) => e);
+    await jest.runAllTimersAsync();
+    await done;
+    off();
+    expect(getTokensSync()?.refreshToken).toBe('r1');
+    expect(isRefreshCoolingDown()).toBe(true);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a web page', '<html>welcome to the wifi</html>'],
+    ['an empty envelope', { success: true }],
+    ['half a pair', { data: { accessToken: 'a2' } }],
+  ])('does not replace good credentials with %s', async (_name, data) => {
+    post.mockResolvedValue({ data });
+    const done = refreshTokens().catch((e: unknown) => e);
+    await jest.runAllTimersAsync();
+    expect(await done).toMatchObject({ code: 'SERVER_UNREACHABLE' });
+    expect(getTokensSync()?.refreshToken).toBe('r1');
+    expect(await SecureStorage.secureGet(SecureStorage.SecureKeys.tokenPair)).toContain('r1');
   });
 
   it('waits only briefly while the phone is offline, where asking costs the server nothing', async () => {

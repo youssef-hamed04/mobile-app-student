@@ -19,11 +19,14 @@ import {
   toApiError,
 } from './errors';
 import type * as MockModule from './mock';
+import { createRefreshProof, generateRefreshOperation, learnServerClock } from './refresh-proof';
 import {
   clearTokens,
+  flushPendingTokens,
   getTokensSync,
   hydrateTokens,
   isAccessTokenStale,
+  persistRefreshOperation,
   setTokens,
 } from './token-store';
 
@@ -100,7 +103,7 @@ http.interceptors.request.use(async (config) => {
     // Proactive refresh: avoids a guaranteed 401 when we already know the
     // access token is past (or nearly past) its exp.
     if (
-      isAccessTokenStale() &&
+      (isAccessTokenStale() || getTokensSync()?.recoveryOperation) &&
       !cfg._didRefresh &&
       !opts.skipRefresh &&
       !isRefreshCoolingDown()
@@ -113,7 +116,7 @@ http.interceptors.request.use(async (config) => {
     }
   }
 
-  const dh = await deviceHeaders();
+  const dh = await readDeviceHeaders();
   for (const [k, v] of Object.entries(dh)) cfg.headers.set(k, v);
 
   cfg.headers.set('Accept-Language', currentLanguageHeader());
@@ -163,6 +166,14 @@ const REFRESH_RETRY_TIMEOUT_MS = 8_000;
 
 const gotNoAnswer = (e: unknown) => !(e instanceof AxiosError) || !e.response;
 
+/**
+ * No reply, or a gateway's reply in place of the API's. Either way the API may
+ * have used up the token. 500, 503 and 429 are not here: those are a server
+ * asking to be left alone, which the cooldown does.
+ */
+const mayHaveRotated = (e: unknown) =>
+  gotNoAnswer(e) || [502, 504].includes((e as AxiosError).response?.status ?? 0);
+
 async function isOffline(): Promise<boolean> {
   const state = await NetInfo.fetch().catch(() => null);
   return state?.isConnected === false || state?.isInternetReachable === false;
@@ -170,12 +181,33 @@ async function isOffline(): Promise<boolean> {
 
 /** True while a recent refresh failure means another attempt is pointless. */
 export function isRefreshCoolingDown(now = Date.now()): boolean {
-  return now < refreshBlockedUntil;
+  // A clock set back meanwhile must not stretch the wait to hours.
+  return now < refreshBlockedUntil && refreshBlockedUntil - now <= REFRESH_COOLDOWN_MS;
 }
 
 /** Test seam, and used on sign-in so a fresh session starts unencumbered. */
 export function resetRefreshCooldown(): void {
   refreshBlockedUntil = 0;
+}
+
+function refreshStorageError(operation: 'read' | 'write' = 'write'): ApiError {
+  log.warn('Refresh could not access session storage', { operation });
+  return new ApiError({
+    code: 'STORAGE_UNAVAILABLE',
+    status: 0,
+    message: 'Could not access session storage',
+  });
+}
+
+/** An unreadable device identity is a storage fault, not a reason to sign out. */
+function readDeviceHeaders(): Promise<Record<string, string>> {
+  return deviceHeaders().catch(() => {
+    throw refreshStorageError('read');
+  });
+}
+
+function supersededRefresh(): ApiError {
+  return new ApiError({ code: 'UNKNOWN', status: 0, message: 'Session changed during refresh' });
 }
 
 async function refreshTokens(): Promise<void> {
@@ -190,7 +222,20 @@ async function refreshTokens(): Promise<void> {
   }
 
   refreshPromise = (async () => {
-    const tokens = getTokensSync() ?? (await hydrateTokens());
+    try {
+      if ((await flushPendingTokens()) && !isAccessTokenStale()) return;
+    } catch {
+      throw refreshStorageError();
+    }
+
+    let tokens = getTokensSync();
+    if (!tokens) {
+      try {
+        tokens = await hydrateTokens();
+      } catch {
+        throw refreshStorageError('read');
+      }
+    }
     if (!tokens?.refreshToken) {
       throw new ApiError({
         code: 'SESSION_EXPIRED',
@@ -199,26 +244,73 @@ async function refreshTokens(): Promise<void> {
       });
     }
 
+    if (tokens.recoverySeed && !tokens.recoveryOperation) {
+      let prepared;
+      try {
+        prepared = await persistRefreshOperation(tokens, await generateRefreshOperation());
+      } catch {
+        throw refreshStorageError();
+      }
+      if (!prepared) throw supersededRefresh();
+      tokens = prepared;
+    }
+
+    const active = tokens;
+
     try {
-      const dh = await deviceHeaders();
-      const ask = (timeout: number) =>
-        axios.post<
+      const dh = await readDeviceHeaders();
+      const send = async (timeout: number) => {
+        const proof = active.recoverySeed && active.recoveryOperation
+          ? await createRefreshProof(active.recoverySeed, active.refreshToken, active.recoveryOperation)
+          : undefined;
+        if (getTokensSync() !== active) throw supersededRefresh();
+        return axios.post<
           ApiEnvelope<{ accessToken: string; refreshToken: string; expiresIn: number }>
         >(
           '/auth/refresh',
-          { refreshToken: tokens.refreshToken },
-          { baseURL: env.apiUrl, timeout, headers: dh }
+          { refreshToken: active.refreshToken },
+          { baseURL: env.apiUrl, timeout, headers: { ...dh, ...(proof ? { 'X-Refresh-Recovery-Proof': proof } : {}) } }
         );
+      };
+      // The server knows the proof is ours but cannot take it: the phone's
+      // clock is wrong, or the network stack delivered the same request twice.
+      // Sign the same operation once more, by the server's clock.
+      const ask = async (timeout: number) => {
+        const sentAt = Date.now();
+        try {
+          return await send(timeout);
+        } catch (e) {
+          const refusal = e instanceof AxiosError ? e.response : undefined;
+          const body = refusal?.data as { code?: unknown; timestamp?: unknown } | null | undefined;
+          if (!active.recoverySeed || body?.code !== 'REFRESH_PROOF_RETRY') throw e;
+          learnServerClock(body.timestamp, sentAt, Date.now());
+          log.info('Signing the refresh again with server time');
+          return send(timeout);
+        }
+      };
       const res = await ask(env.apiTimeout).catch(async (e: unknown) => {
-        if (!gotNoAnswer(e) || (await isOffline())) throw e;
+        if (!mayHaveRotated(e) || (await isOffline())) throw e;
         await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
+        if (getTokensSync() !== active) throw supersededRefresh();
+        log.info('Retrying refresh after no response');
         return ask(REFRESH_RETRY_TIMEOUT_MS);
       });
 
-      await setTokens(res.data.data);
+      if (getTokensSync() !== active) throw supersededRefresh();
+      // A captive portal answers 200 with its own page. Saving that would
+      // destroy the pair, and the pending operation, that can still recover.
+      const issued = (res.data as typeof res.data | undefined)?.data;
+      if (!issued?.accessToken || !issued.refreshToken) throw new Error('Not a token reply');
+      try {
+        await setTokens({ ...issued, recoverySeed: active.recoverySeed });
+      } catch {
+        throw refreshStorageError();
+      }
       refreshBlockedUntil = 0;
       log.info('token refreshed');
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'STORAGE_UNAVAILABLE') throw e;
+      if (getTokensSync() !== active) throw supersededRefresh();
       // Only a definitive answer from the auth server ends the session. A
       // transport failure (offline, DNS, timeout) or a transient server error
       // says nothing about the refresh token: treating it as "session
@@ -230,16 +322,20 @@ async function refreshTokens(): Promise<void> {
           e instanceof AxiosError && (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT');
         // Says nothing about the token, so back off rather than asking again
         // on the very next request.
+        if (timedOut) log.warn('Refresh request timed out');
         refreshBlockedUntil = Date.now() + (offline ? OFFLINE_COOLDOWN_MS : REFRESH_COOLDOWN_MS);
         throw networkError(offline ? 'offline' : timedOut ? 'timeout' : 'unreachable');
       }
 
       const err = toApiError(e.response.status, e.response.data);
-      const definitive =
+      // A proxy or firewall page has a status but none of our error codes, and
+      // knows nothing about the session.
+      const fromApi = typeof (e.response.data as { code?: unknown } | null)?.code === 'string';
+      const definitive = fromApi && (
         e.response.status === 400 ||
         e.response.status === 401 ||
         e.response.status === 403 ||
-        SESSION_ENDING.has(err.code);
+        SESSION_ENDING.has(err.code));
       if (!definitive) {
         // A 5xx or a 429 from the auth server. The refresh token is probably
         // still good; the server is simply unable to answer right now.
@@ -318,7 +414,10 @@ http.interceptors.response.use(
     const apiErr = toApiError(status, error.response.data);
 
     // ---- 401: try exactly one silent refresh, then replay --------------
-    if (status === 401 && cfg && !opts.anonymous && !opts.skipRefresh && !cfg._didRefresh) {
+    const responseCode = (error.response.data as { code?: unknown } | null)?.code;
+    const authTokenRejected =
+      status === 401 && (responseCode === 'SESSION_EXPIRED' || responseCode === 'UNAUTHORIZED');
+    if (authTokenRejected && cfg && !opts.anonymous && !opts.skipRefresh && !cfg._didRefresh) {
       cfg._didRefresh = true;
       try {
         await refreshTokens();
@@ -326,7 +425,12 @@ http.interceptors.response.use(
         // The refresh failed without ending the session (offline, timeout,
         // 5xx, 429 — tokens are still held): report that problem, not an
         // expired session.
-        if (refreshError instanceof ApiError && getTokensSync()) throw refreshError;
+        if (
+          refreshError instanceof ApiError &&
+          (refreshError.code === 'STORAGE_UNAVAILABLE' || getTokensSync())
+        ) {
+          throw refreshError;
+        }
         throw new ApiError({
           code: 'SESSION_EXPIRED',
           status: 401,

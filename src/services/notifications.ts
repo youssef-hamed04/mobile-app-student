@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { api } from '@/api/client';
 import { Endpoints } from '@/api/endpoints';
+import { isAndroidInternalQa } from '@/config/internal-qa';
 import { releaseFeatures } from '@/config/release-features';
 import { brand } from '@/theme/palette';
 import { isSafeInternalRoute } from '@/utils/guards';
@@ -116,18 +117,45 @@ async function getPushToken(): Promise<string | null> {
   }
 }
 
-/** Registers the device with the backend. Safe to call repeatedly. */
-export async function registerPushToken(): Promise<string | null> {
+/**
+ * The token this run of the app has registered. The stored copy alone is not
+ * proof: the backend retires tokens on its own (a provider rejection, a device
+ * reset), so each launch registers once more and the upsert revives it.
+ */
+let registeredThisRun: string | null = null;
+let registering: Promise<string | null> | null = null;
+/** Moves on at sign-out, so a registration that outlives it changes nothing. */
+let signIn = 0;
+
+/**
+ * Registers the device with the backend. Safe to call repeatedly: it costs a
+ * permission check once this run has registered, so the shell calls it on every
+ * return to the foreground. That is what catches a student who allowed
+ * notifications in Android or iOS Settings while the app was open.
+ */
+export function registerPushToken(): Promise<string | null> {
+  if (!registering) {
+    const current: Promise<string | null> = register().finally(() => {
+      if (registering === current) registering = null;
+    });
+    registering = current;
+  }
+  return registering;
+}
+
+async function register(): Promise<string | null> {
+  if (isAndroidInternalQa) return null;
+  const startedIn = signIn;
   const status = await getPermissionStatus();
   if (status !== 'granted') return null;
+
+  const previous = kv.getString(KvKeys.pushToken);
+  if (previous && previous === registeredThisRun) return previous;
 
   await configureAndroidChannels();
 
   const token = await getPushToken();
-  if (!token) return null;
-
-  const previous = kv.getString(KvKeys.pushToken);
-  if (previous === token) return token;
+  if (!token || startedIn !== signIn) return null;
 
   try {
     await api.post(Endpoints.notifications.registerPushToken, {
@@ -135,7 +163,9 @@ export async function registerPushToken(): Promise<string | null> {
       platform: Platform.OS,
       provider: 'expo',
     });
+    if (startedIn !== signIn) return null;
     kv.set(KvKeys.pushToken, token);
+    registeredThisRun = token;
     log.info('push token registered');
     return token;
   } catch (e) {
@@ -146,6 +176,9 @@ export async function registerPushToken(): Promise<string | null> {
 
 /** Called on logout so the next account on this device doesn't inherit pushes. */
 export async function unregisterPushToken(): Promise<void> {
+  signIn += 1;
+  registeredThisRun = null;
+  registering = null;
   const token = kv.getString(KvKeys.pushToken);
   if (!token) return;
 

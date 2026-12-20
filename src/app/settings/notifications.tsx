@@ -10,6 +10,7 @@ import { ListItem, ListSection } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
 import { Spinner } from '@/components/ui/Spinner';
 import { releaseFeatures } from '@/config/release-features';
+import { useOnForeground } from '@/hooks/use-app-state';
 import { useTranslation } from '@/hooks/use-translation';
 import {
   getPermissionStatus,
@@ -33,6 +34,8 @@ export default function NotificationSettingsScreen() {
   React.useEffect(() => {
     void getPermissionStatus().then(setPermission);
   }, []);
+  // The student may be coming back from the system settings.
+  useOnForeground(() => void getPermissionStatus().then(setPermission));
 
   const prefs = useQuery({
     queryKey: qk.notifications.preferences(),

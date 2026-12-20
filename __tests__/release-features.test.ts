@@ -230,7 +230,7 @@ describe('identity and build configuration', () => {
     const config = require('../app.config').default({ config: {} });
     expect(config.version).toBe('1.0.0');
     expect(config.android.version).toBeUndefined();
-    expect(config.android.runtimeVersion).toBe('1.0.0-play');
+    expect(config.android.runtimeVersion).toBe('1.0.0-play-auth-v2');
     expect(config.ios.version).toBe('1.0.4');
     expect(config.ios.supportsTablet).toBe(true);
     // iPad multitasking needs every orientation and a resizable window.

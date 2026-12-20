@@ -22,7 +22,7 @@ const GOOD: Record<string, string> = {
   EXPO_PUBLIC_ACCOUNT_DELETION_URL: 'https://student-dashoard.vercel.app/account-deletion',
 };
 
-const KEYS = Object.keys(GOOD);
+const KEYS = [...Object.keys(GOOD), 'EXPO_PUBLIC_ANDROID_INTERNAL_QA', 'EAS_BUILD_PLATFORM'];
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -48,6 +48,7 @@ function loadConfig(overrides: Record<string, string | undefined> = {}) {
     runtimeVersion: unknown;
     android: { package: string; googleServicesFile: string; runtimeVersion?: unknown };
     ios: { bundleIdentifier: string; runtimeVersion?: unknown };
+    updates: { enabled?: boolean };
   };
   let mod: { default: (ctx: { config: object }) => LoadedConfig } | undefined;
   jest.isolateModules(() => {
@@ -65,11 +66,11 @@ describe('production identity', () => {
     expect(config.ios.bundleIdentifier).toBe('com.studentcenter.app');
   });
 
-  it('gives Android its own runtime and leaves iOS on the shared policy', () => {
+  it('keeps the versioned credential writer off legacy Android and iOS runtimes', () => {
     const config = loadConfig();
-    expect(config.android.runtimeVersion).toBe('1.0.0-play');
+    expect(config.android.runtimeVersion).toBe('1.0.0-play-auth-v2');
     expect(config.ios.runtimeVersion).toBeUndefined();
-    expect(config.runtimeVersion).toEqual({ policy: 'appVersion' });
+    expect(config.runtimeVersion).toBe('1.0.0-auth-v2');
     expect(config.version).toBe('1.0.0');
   });
 
@@ -91,6 +92,24 @@ describe('production identity', () => {
 });
 
 describe('production build guard', () => {
+  it('isolates the internal Android QA binary from production updates', () => {
+    const config = loadConfig({
+      EXPO_PUBLIC_ANDROID_INTERNAL_QA: 'true',
+      EAS_BUILD_PLATFORM: 'android',
+      EXPO_PUBLIC_API_URL: 'https://student-center-auth-qa.startuppp3.workers.dev/api/v1',
+    });
+    expect(config.name).toBe('Student Center QA');
+    expect(config.android.package).toBe('com.studentcenter.app');
+    expect(config.android.runtimeVersion).not.toBe('1.0.0-play-auth-v2');
+    expect(config.updates.enabled).toBe(false);
+  });
+
+  it('refuses the live API in an isolated QA binary', () => {
+    expect(() => loadConfig({
+      EXPO_PUBLIC_ANDROID_INTERNAL_QA: 'true',
+      EAS_BUILD_PLATFORM: 'android',
+    })).toThrow(/QA API/);
+  });
   it('accepts a complete production environment', () => {
     expect(() => loadConfig()).not.toThrow();
   });

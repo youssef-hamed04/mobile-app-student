@@ -1,5 +1,7 @@
 import { MMKV } from 'react-native-mmkv';
 
+import { qaStoragePrefix } from '@/config/internal-qa';
+
 /**
  * Fast synchronous key-value storage for NON-SENSITIVE local data:
  * theme, language, playback preferences, cached list metadata, onboarding
@@ -8,10 +10,10 @@ import { MMKV } from 'react-native-mmkv';
  * Anything sensitive (tokens, device secret) belongs in
  * @/services/secure-storage, which is backed by Keychain / Keystore.
  */
-export const kv = new MMKV({ id: 'edu-app' });
+export const kv = new MMKV({ id: qaStoragePrefix + 'edu-app' });
 
 /** Separate instance so `clearUserScope()` cannot wipe device-level prefs. */
-export const userKv = new MMKV({ id: 'edu-user' });
+export const userKv = new MMKV({ id: qaStoragePrefix + 'edu-user' });
 
 export const KvKeys = {
   theme: 'pref.theme',

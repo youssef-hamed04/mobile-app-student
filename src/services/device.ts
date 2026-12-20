@@ -52,7 +52,10 @@ async function randomHex(bytes: number): Promise<string> {
 }
 
 async function loadOrCreateSecret(): Promise<string> {
-  const existing = await secureGet(SecureKeys.deviceSecret);
+  // Only an absent secret may be created. Treating a failed read as absent
+  // overwrote the identity the backend had approved, and the student had to
+  // have the phone registered again.
+  const existing = await secureGet(SecureKeys.deviceSecret, { throwOnError: true });
   if (existing) return existing;
 
   const secret = await randomHex(32);
@@ -62,7 +65,7 @@ async function loadOrCreateSecret(): Promise<string> {
 }
 
 async function deriveDeviceId(secret: string): Promise<string> {
-  const cachedId = await secureGet(SecureKeys.deviceId);
+  const cachedId = await secureGet(SecureKeys.deviceId, { throwOnError: true });
   if (cachedId) return cachedId;
 
   // Bind the id to the install as well, so a reinstall on the same handset
