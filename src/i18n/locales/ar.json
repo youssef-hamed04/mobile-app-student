@@ -356,6 +356,8 @@
     "captureBlockedBody": "تسجيل أو التقاط الدروس المحمية غير مسموح. تم إيقاف التشغيل وتسجيل هذه المحاولة.",
     "recordingDetectedTitle": "تم اكتشاف تسجيل للشاشة",
     "recordingDetectedBody": "أوقف التسجيل لمتابعة المشاهدة.",
+    "externalDisplayTitle": "توجد شاشة أخرى متصلة",
+    "externalDisplayBody": "أوقف بث الشاشة أو عرضها على جهاز آخر، أو افصل الشاشة الأخرى، لمتابعة المشاهدة.",
     "resume": "متابعة",
     "startOver": "البدء من الأول",
     "resumePrompt": "المتابعة من {{time}}؟",

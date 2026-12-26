@@ -1,7 +1,7 @@
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { VideoView, createVideoPlayer, type VideoPlayer, type VideoSource } from 'expo-video';
 import * as React from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { AppState, Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, IconButton } from '@/components/ui/Button';
@@ -135,6 +135,8 @@ export function ProtectedVideoPlayer({
   const [dismissedWarning, setDismissedWarning] = React.useState<string | null>(null);
   const lastPositionRef = React.useRef(0);
   const wasPlayingRef = React.useRef(false);
+  /** Paused by us because a second display is connected, not by the student. */
+  const pausedByDisplayRef = React.useRef(false);
   /** Mirror of the `playing` state, readable inside listeners without a re-subscribe. */
   const playingRef = React.useRef(false);
   const [resumeDecided, setResumeDecided] = React.useState(false);
@@ -173,11 +175,31 @@ export function ProtectedVideoPlayer({
     videoId,
     courseId,
     lessonId,
-    onThreat: (threat) => {
+    onThreat: (threat, state) => {
       if (threat === 'SCREENSHOT' || threat === 'RECORDING_STARTED') {
         log.warn('capture threat during playback', { threat, lessonId });
+        // A real capture attempt: the student presses play again themselves.
+        pausedByDisplayRef.current = false;
         playerRef.current?.pause();
         setPlaying(false);
+      }
+      if (threat !== 'EXTERNAL_DISPLAY') return;
+      // The picture is replaced by the message below for as long as a second
+      // display is connected, so the sound must stop with it. Some phones open
+      // one for a moment by themselves; when it goes, the lesson carries on.
+      if (state.externalDisplay) {
+        if (!wasPlayingRef.current) return;
+        pausedByDisplayRef.current = true;
+        playerRef.current?.pause();
+        setPlaying(false);
+      } else if (pausedByDisplayRef.current) {
+        pausedByDisplayRef.current = false;
+        // Never into the background: the student is not looking at it.
+        if (state.recording || AppState.currentState !== 'active') return;
+        // The intent first: the player's own event comes later, and a display
+        // connected again before it must still find a lesson to pause.
+        wasPlayingRef.current = true;
+        safely(() => playerRef.current?.play(), undefined);
       }
     },
   });
@@ -761,7 +783,17 @@ export function ProtectedVideoPlayer({
     );
   }
 
-  if (blockReason === 'recording' || blockReason === 'external-display') {
+  if (blockReason === 'external-display') {
+    return (
+      <Blocked
+        title={t('player.externalDisplayTitle')}
+        body={t('player.externalDisplayBody')}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (blockReason === 'recording') {
     return (
       <Blocked
         title={t('player.recordingDetectedTitle')}

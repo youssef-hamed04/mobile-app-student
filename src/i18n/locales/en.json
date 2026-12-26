@@ -344,6 +344,8 @@
     "captureBlockedBody": "Recording or capturing protected lessons is not allowed. Playback has been stopped and this attempt was logged.",
     "recordingDetectedTitle": "Screen recording detected",
     "recordingDetectedBody": "Stop the recording to continue watching.",
+    "externalDisplayTitle": "Another screen is connected",
+    "externalDisplayBody": "Turn off screen casting or mirroring, or disconnect the other screen, to continue watching.",
     "resume": "Resume",
     "startOver": "Start from the beginning",
     "resumePrompt": "Resume from {{time}}?",
