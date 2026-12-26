@@ -135,6 +135,8 @@ export function ProtectedVideoPlayer({
   const [dismissedWarning, setDismissedWarning] = React.useState<string | null>(null);
   const lastPositionRef = React.useRef(0);
   const wasPlayingRef = React.useRef(false);
+  /** Paused by us because a second display is connected, not by the student. */
+  const pausedByDisplayRef = React.useRef(false);
   /** Mirror of the `playing` state, readable inside listeners without a re-subscribe. */
   const playingRef = React.useRef(false);
   const [resumeDecided, setResumeDecided] = React.useState(false);
@@ -173,11 +175,26 @@ export function ProtectedVideoPlayer({
     videoId,
     courseId,
     lessonId,
-    onThreat: (threat) => {
+    onThreat: (threat, state) => {
       if (threat === 'SCREENSHOT' || threat === 'RECORDING_STARTED') {
         log.warn('capture threat during playback', { threat, lessonId });
+        // A real capture attempt: the student presses play again themselves.
+        pausedByDisplayRef.current = false;
         playerRef.current?.pause();
         setPlaying(false);
+      }
+      if (threat !== 'EXTERNAL_DISPLAY') return;
+      // The picture is replaced by the message below for as long as a second
+      // display is connected, so the sound must stop with it. Some phones open
+      // one for a moment by themselves; when it goes, the lesson carries on.
+      if (state.externalDisplay) {
+        if (!wasPlayingRef.current) return;
+        pausedByDisplayRef.current = true;
+        playerRef.current?.pause();
+        setPlaying(false);
+      } else if (pausedByDisplayRef.current) {
+        pausedByDisplayRef.current = false;
+        if (!state.recording) safely(() => playerRef.current?.play(), undefined);
       }
     },
   });
@@ -761,7 +778,17 @@ export function ProtectedVideoPlayer({
     );
   }
 
-  if (blockReason === 'recording' || blockReason === 'external-display') {
+  if (blockReason === 'external-display') {
+    return (
+      <Blocked
+        title={t('player.externalDisplayTitle')}
+        body={t('player.externalDisplayBody')}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (blockReason === 'recording') {
     return (
       <Blocked
         title={t('player.recordingDetectedTitle')}

@@ -150,6 +150,11 @@ class ContentProtectionController {
         : []),
 
       addExternalDisplayListener(({ external }) => {
+        // Android repeats the announcement for every change to a display that
+        // is already there. Only connecting or disconnecting is news: each
+        // repeat used to reach the server as another capture attempt, and one
+        // display that flashed up for a moment ended the lesson.
+        if (external === this.state.externalDisplay) return;
         this.patch({ externalDisplay: external }, 'EXTERNAL_DISPLAY');
         if (external) void this.report('EXTERNAL_DISPLAY');
       }),
