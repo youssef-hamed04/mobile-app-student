@@ -1,7 +1,7 @@
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { VideoView, createVideoPlayer, type VideoPlayer, type VideoSource } from 'expo-video';
 import * as React from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { AppState, Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, IconButton } from '@/components/ui/Button';
@@ -194,7 +194,12 @@ export function ProtectedVideoPlayer({
         setPlaying(false);
       } else if (pausedByDisplayRef.current) {
         pausedByDisplayRef.current = false;
-        if (!state.recording) safely(() => playerRef.current?.play(), undefined);
+        // Never into the background: the student is not looking at it.
+        if (state.recording || AppState.currentState !== 'active') return;
+        // The intent first: the player's own event comes later, and a display
+        // connected again before it must still find a lesson to pause.
+        wasPlayingRef.current = true;
+        safely(() => playerRef.current?.play(), undefined);
       }
     },
   });

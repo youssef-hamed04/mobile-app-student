@@ -1,5 +1,6 @@
 import { act, render } from '@testing-library/react-native';
 import * as React from 'react';
+import { AppState } from 'react-native';
 
 /**
  * A second display pauses the lesson and hides it while it is connected; the
@@ -14,6 +15,7 @@ const mockPlayers: {
   currentTime: number;
   play: jest.Mock;
   pause: jest.Mock;
+  replaceAsync: jest.Mock;
   emit: (event: string, payload?: unknown) => void;
 }[] = [];
 
@@ -140,6 +142,7 @@ const screen = (onEnded: () => void) => (
 );
 
 beforeEach(() => {
+  AppState.currentState = 'active';
   mockPlayers.length = 0;
   mockButtons.clear();
   mockTexts.length = 0;
@@ -175,6 +178,42 @@ it('pauses while a second display is connected and carries on when it goes', asy
 
   act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_OFF));
   expect(player.play).toHaveBeenCalledTimes(1);
+});
+
+it('pauses again when the display returns before the player has reported playing', async () => {
+  const { player } = await open(true);
+  act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_ON));
+  act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_OFF));
+  act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_ON));
+  expect(player.pause).toHaveBeenCalledTimes(2);
+  act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_OFF));
+  expect(player.play).toHaveBeenCalledTimes(2);
+});
+
+it('does not start playing in the background', async () => {
+  const { player } = await open(true);
+  act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_ON));
+  AppState.currentState = 'background';
+  act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_OFF));
+  expect(player.play).not.toHaveBeenCalled();
+});
+
+it('asks for no new ticket and loads nothing again, so no extra view is used', async () => {
+  const { view, player } = await open(true);
+  player.replaceAsync.mockClear();
+  for (let i = 0; i < 5; i++) {
+    act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_ON));
+    mockBlockReason = 'external-display';
+    view.rerender(screen(jest.fn()));
+    mockBlockReason = null;
+    act(() => mockThreat('EXTERNAL_DISPLAY', DISPLAY_OFF));
+    view.rerender(screen(jest.fn()));
+    act(() => player.emit('playingChange', { isPlaying: true }));
+  }
+  expect(player.play).toHaveBeenCalledTimes(5);
+  expect(player.replaceAsync).not.toHaveBeenCalled();
+  expect(mockPlayers).toHaveLength(1);
+  expect(mockTicketState.reload).not.toHaveBeenCalled();
 });
 
 it('does not start a lesson the student had paused', async () => {
