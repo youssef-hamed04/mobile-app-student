@@ -245,7 +245,7 @@ describe('identity and build configuration', () => {
     expect(source).toContain('f5f88e33-01f3-4049-ae16-6c3cd5221f57');
     const eas = JSON.parse(readFileSync(join(root, 'eas.json'), 'utf8'));
     expect(eas.build.production.env.EXPO_PUBLIC_API_URL).toBe(
-      'https://student-backend-814y.onrender.com/api/v1'
+      'https://student-center-api.startuppp3.workers.dev/api/v1'
     );
   });
 

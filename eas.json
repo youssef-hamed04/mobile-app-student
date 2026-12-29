@@ -43,7 +43,7 @@
         "APP_VARIANT": "staging",
         "EXPO_PUBLIC_ENV": "staging",
         "EXPO_PUBLIC_USE_MOCKS": "false",
-        "EXPO_PUBLIC_API_URL": "https://student-backend-814y.onrender.com/api/v1",
+        "EXPO_PUBLIC_API_URL": "https://student-center-api.startuppp3.workers.dev/api/v1",
         "STAGING_USES_PRODUCTION_API": "acknowledged"
       },
       "android": {
@@ -60,7 +60,7 @@
         "APP_VARIANT": "production",
         "EXPO_PUBLIC_ENV": "production",
         "EXPO_PUBLIC_USE_MOCKS": "false",
-        "EXPO_PUBLIC_API_URL": "https://student-backend-814y.onrender.com/api/v1",
+        "EXPO_PUBLIC_API_URL": "https://student-center-api.startuppp3.workers.dev/api/v1",
         "EXPO_PUBLIC_ENABLE_LIBRARY": "true",
         "EXPO_PUBLIC_ENABLE_WALLET": "false",
         "EXPO_PUBLIC_ENABLE_COURSE_ACTIVATION": "false",
