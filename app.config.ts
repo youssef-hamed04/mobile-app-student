@@ -56,6 +56,10 @@ function assertProductionEnv() {
     }
     if (url) {
       if (url.protocol !== 'https:') problems.push('EXPO_PUBLIC_API_URL must use https://');
+      // Unreachable from Egypt since 2026-12-29; the relay serves the same API.
+      if (/(^|\.)onrender\.com$/i.test(url.hostname)) {
+        problems.push('EXPO_PUBLIC_API_URL must be the relay, not the Render hostname (unreachable from Egypt)');
+      }
       if (
         /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0)/.test(url.hostname) ||
         /(^|\.)example\.(com|org|net)$/.test(url.hostname)
@@ -146,7 +150,10 @@ function assertStagingEnv() {
  * `src/config/staging-guard.ts` holds the same rule for the running app, and
  * __tests__/staging-guard.test.ts checks that the two agree.
  */
-const PRODUCTION_API_HOSTS = ['student-backend-814y.onrender.com'];
+const PRODUCTION_API_HOSTS = [
+  'student-center-api.startuppp3.workers.dev',
+  'student-backend-814y.onrender.com',
+];
 
 function stagingBuildProblems(env: NodeJS.ProcessEnv): string[] {
   const problems: string[] = [];
@@ -197,6 +204,13 @@ const BUNDLE_ID: Record<Variant, string> = {
   production: 'com.studentcenter.app',
 };
 
+/**
+ * The App Store app ("Student Center LMS") was created with this id, and Apple
+ * never lets an app's bundle id change: a 1.0.5 build with any other id cannot
+ * be uploaded as its update, and would lose every saved sign-in.
+ */
+const IOS_STORE_BUNDLE_ID = 'com.studentcenter.app.dev';
+
 const SCHEME: Record<Variant, string> = {
   development: 'eduplatform-dev',
   staging: 'eduplatform-stg',
@@ -235,8 +249,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // `1.0.0-play` runtime are unchanged). With the `appVersion` runtime
     // policy this also gives the new native build its own runtime, so an
     // update published for the 1.0.0 runtime cannot load into it.
-    version: '1.0.4',
-    bundleIdentifier: BUNDLE_ID[VARIANT],
+    //
+    // 1.0.5: 1.0.4 with a server address that is reachable from Egypt.
+    version: '1.0.5',
+    bundleIdentifier: VARIANT === 'production' ? IOS_STORE_BUNDLE_ID : BUNDLE_ID[VARIANT],
     buildNumber: '1',
     config: {
       // Only standard HTTPS/TLS is used, which is exempt from export
@@ -409,6 +425,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       process.env.EXPO_UPDATES_URL ||
       (EAS_PROJECT_ID ? `https://u.expo.dev/${EAS_PROJECT_ID}` : undefined),
     fallbackToCacheTimeout: 0,
+    // Without a channel the update server has nothing to send. EAS Build sets
+    // it from eas.json; a build made in Xcode does not, and the App Store
+    // builds up to 1.0.4 could not be repaired remotely. iOS release branch
+    // only: Android has its own channel.
+    requestHeaders: { 'expo-channel-name': 'production' },
   },
 
   runtimeVersion: { policy: 'appVersion' },

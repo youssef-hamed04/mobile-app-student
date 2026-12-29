@@ -225,13 +225,13 @@ describe('identity and build configuration', () => {
     expect(source).toMatch(/package: BUNDLE_ID\[VARIANT\]/);
   });
 
-  it('ships iOS 1.0.4 for iPhone and iPad and leaves Android untouched (owner decision 2026-12-17)', () => {
+  it('ships iOS 1.0.5 for iPhone and iPad and leaves Android untouched (owner decision 2026-12-17)', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- evaluates the real config
     const config = require('../app.config').default({ config: {} });
     expect(config.version).toBe('1.0.0');
     expect(config.android.version).toBeUndefined();
     expect(config.android.runtimeVersion).toBe('1.0.0-play');
-    expect(config.ios.version).toBe('1.0.4');
+    expect(config.ios.version).toBe('1.0.5');
     expect(config.ios.supportsTablet).toBe(true);
     // iPad multitasking needs every orientation and a resizable window.
     expect(config.orientation).toBe('default');
@@ -245,7 +245,7 @@ describe('identity and build configuration', () => {
     expect(source).toContain('f5f88e33-01f3-4049-ae16-6c3cd5221f57');
     const eas = JSON.parse(readFileSync(join(root, 'eas.json'), 'utf8'));
     expect(eas.build.production.env.EXPO_PUBLIC_API_URL).toBe(
-      'https://student-backend-814y.onrender.com/api/v1'
+      'https://student-center-api.startuppp3.workers.dev/api/v1'
     );
   });
 

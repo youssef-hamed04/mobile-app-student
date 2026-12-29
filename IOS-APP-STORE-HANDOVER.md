@@ -15,7 +15,39 @@ https://github.com/youssef-hamed04/mobile-app-student
 
 ## 2. Release commit
 
-### Next release: iOS 1.0.4 (iPhone, iPad, Apple silicon Mac)
+### URGENT release: iOS 1.0.5 (server address, 29 December 2026)
+
+Build from the tag **`ios-release-1.0.5`**. Every published iOS version is
+down in Egypt: the server address compiled into it stopped answering there.
+1.0.5 is 1.0.4 with a reachable address. No screen, permission, privacy
+answer, screenshot or native module changes.
+
+- API: `https://student-center-api.startuppp3.workers.dev/api/v1` (already in
+  `eas.json`). If your Expo project or Xcode scheme sets
+  `EXPO_PUBLIC_API_URL` itself, change it there too: it wins.
+- **Bundle ID: `com.studentcenter.app.dev`.** This is the id of the live
+  "Student Center LMS" app and Apple does not allow changing it. The
+  production profile now produces it; it no longer needs the development
+  variant. Where a section below says `com.studentcenter.app`, this wins.
+- Build with `eas build -p ios --profile production`. In Xcode, first run
+  `npx expo prebuild -p ios --clean` with every variable of the `production`
+  profile in `eas.json` exported.
+- Check before upload: `CFBundleShortVersionString` 1.0.5, the bundle ID
+  above, and in `Expo.plist` `EXUpdatesRequestHeaders` =
+  `expo-channel-name: production`. That channel was missing from earlier
+  builds, which is why they could not be repaired remotely.
+- On a real iPhone in Egypt with no VPN: sign in, open a course, play a
+  lesson, reopen the app after 20 minutes. Update over 1.0.4 once and confirm
+  the student is still signed in.
+- App Review: request an **expedited review**
+  (https://developer.apple.com/contact/app-store/?topic=expedite), reason
+  "critical bug fix: the app cannot reach its server in Egypt". Release to
+  everyone at once, not phased.
+
+What's New (en): Fixes a problem that stopped the app from connecting.
+What's New (ar): إصلاح مشكلة كانت تمنع التطبيق من الاتصال.
+
+### Previous release: iOS 1.0.4 (iPhone, iPad, Apple silicon Mac)
 
 Build from the tag **`ios-release-1.0.4`** on `main` (its commit is given in
 the release message and by `git rev-parse ios-release-1.0.4^{commit}`). 1.0.3

@@ -17,7 +17,10 @@
  */
 
 /** API hosts that serve real students. */
-export const PRODUCTION_API_HOSTS: readonly string[] = ['student-backend-814y.onrender.com'];
+export const PRODUCTION_API_HOSTS: readonly string[] = [
+  'student-center-api.startuppp3.workers.dev',
+  'student-backend-814y.onrender.com',
+];
 
 export const STAGING_ACK_VARIABLE = 'STAGING_USES_PRODUCTION_API';
 export const STAGING_ACK_VALUE = 'acknowledged';

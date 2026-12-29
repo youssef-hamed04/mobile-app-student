@@ -16,7 +16,7 @@ import {
 import ar from '../src/i18n/locales/ar.json';
 import en from '../src/i18n/locales/en.json';
 
-const PROD_API = 'https://student-backend-814y.onrender.com/api/v1';
+const PROD_API = 'https://student-center-api.startuppp3.workers.dev/api/v1';
 
 type Profile = { extends?: string; env?: Record<string, string> };
 const eas = JSON.parse(readFileSync(join(__dirname, '..', 'eas.json'), 'utf8')) as {
@@ -84,7 +84,7 @@ describe('the staging build guard', () => {
   });
 
   it.each([
-    ['plain http', 'http://student-backend-814y.onrender.com/api/v1'],
+    ['plain http', 'http://student-center-api.startuppp3.workers.dev/api/v1'],
     ['a laptop', 'http://10.0.2.2:3000/api/v1'],
     ['a placeholder', 'https://api.example.com/api/v1'],
     ['nothing', undefined],
