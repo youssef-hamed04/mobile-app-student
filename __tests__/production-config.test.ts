@@ -12,7 +12,7 @@ const GOOD: Record<string, string> = {
   EXPO_PUBLIC_ENV: 'production',
   APP_VARIANT: 'production',
   EAS_BUILD: 'true',
-  EXPO_PUBLIC_API_URL: 'https://student-backend-814y.onrender.com/api/v1',
+  EXPO_PUBLIC_API_URL: 'https://student-center-api.startuppp3.workers.dev/api/v1',
   EXPO_PUBLIC_USE_MOCKS: 'false',
   EXPO_PUBLIC_SUPPORT_PHONE: '+201101112344',
   EXPO_PUBLIC_SUPPORT_WHATSAPP: '+201101112344',
@@ -119,9 +119,11 @@ describe('production build guard', () => {
   });
 
   it.each([
-    'http://student-backend-814y.onrender.com/api/v1',
+    'http://student-center-api.startuppp3.workers.dev/api/v1',
     'http://10.0.2.2:3000/api/v1',
     'https://api.example.com/api/v1',
+    // Unreachable from Egypt since 2026-12-29.
+    'https://student-backend-814y.onrender.com/api/v1',
   ])('refuses the API URL %s', (url) => {
     expect(() => loadConfig({ EXPO_PUBLIC_API_URL: url })).toThrow(/EXPO_PUBLIC_API_URL/);
   });

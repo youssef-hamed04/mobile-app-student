@@ -66,6 +66,12 @@ function assertProductionEnv() {
     }
     if (url) {
       if (url.protocol !== 'https:') problems.push('EXPO_PUBLIC_API_URL must use https://');
+      // The addresses behind this name stopped answering from Egypt on
+      // 2026-12-29, and the name is compiled into the binary. Store builds
+      // reach the API through the relay (backend workers/api-relay).
+      if (/(^|\.)onrender\.com$/i.test(url.hostname)) {
+        problems.push('EXPO_PUBLIC_API_URL must be the relay, not the Render hostname (unreachable from Egypt)');
+      }
       if (
         /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0)/.test(url.hostname) ||
         /(^|\.)example\.(com|org|net)$/.test(url.hostname)
@@ -156,7 +162,10 @@ function assertStagingEnv() {
  * `src/config/staging-guard.ts` holds the same rule for the running app, and
  * __tests__/staging-guard.test.ts checks that the two agree.
  */
-const PRODUCTION_API_HOSTS = ['student-backend-814y.onrender.com'];
+const PRODUCTION_API_HOSTS = [
+  'student-center-api.startuppp3.workers.dev',
+  'student-backend-814y.onrender.com',
+];
 
 function stagingBuildProblems(env: NodeJS.ProcessEnv): string[] {
   const problems: string[] = [];

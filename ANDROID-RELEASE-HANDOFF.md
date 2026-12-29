@@ -79,7 +79,7 @@ Found on Android with the QA account: tapping a notification opened its screen, 
 | EAS profile and environment | `production` |
 | Application ID | `com.studentcenter.app` |
 | App version | 1.0.0 |
-| API | `https://student-backend-814y.onrender.com/api/v1` |
+| API | `https://student-center-api.startuppp3.workers.dev/api/v1` |
 | Update channel and runtime | `google-play-production`, `1.0.0-play` |
 | Scheme used by the activation website | `eduplatform://` |
 | Minimum and target SDK of the live Play version | 24 and 36 |
